@@ -1,0 +1,14 @@
+Maps of The Hall of Thanes, Ruins of Lordaeron, Excavation Site: Wetlands, City of Dalaran,
+The Drowned City, Krol'dok Stronghold, Alcaz Prison, Blackmaw Hold and Shaper's Terrace
+(Painted/*.blp) are by Santiago Reyes, from his project Atlas de Azeroth: Forever.
+
+They are his own reinterpretations, not official World of Warcraft artwork, and he is not
+affiliated with Blizzard Entertainment. They are used free of charge on his terms: his watermark
+stays on every map, and the pictures are only converted to the game's texture format, never
+cropped, altered or drawn into. Boss marks are drawn over them by the addon.
+
+If you show these maps in a video or a stream, please credit Santiago Reyes in its description.
+Support his maps: https://www.patreon.com/c/SantiagoReyesMaps · https://ko-fi.com/sr433_20
+
+The maps of the classic dungeons are not part of this addon: they are read from the
+World of Warcraft game client at run time.

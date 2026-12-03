@@ -1,0 +1,92 @@
+## Interface: 16001
+## Title: Forever Dungeon Scout
+## Notes: Dungeon quest preparation, live quest checks and map markers for WoW Forever.
+## Notes-deDE: Dungeon-Questvorbereitung, Live-Questfortschritt und Kartenmarkierungen für WoW Forever.
+## Notes-frFR: Préparation des quêtes de dungeon, suivi en direct et repères sur la carte pour WoW Forever.
+## Notes-esES: Preparación de misiones de dungeon, seguimiento en vivo y marcas en el mapa para WoW Forever.
+## Notes-esMX: Preparación de misiones de dungeon, seguimiento en vivo y marcas en el mapa para WoW Forever.
+## Notes-itIT: Preparazione delle missioni delle spedizioni, avanzamento in tempo reale e segnalini sulla mappa per WoW Forever.
+## Notes-ptBR: Preparação de missões de masmorra, progresso em tempo real e marcadores no mapa para WoW Forever.
+## Notes-ruRU: Подготовка к заданиям подземелий, прогресс в реальном времени и метки на карте для WoW Forever.
+## Notes-koKR: WoW Forever용 던전 퀘스트 준비, 실시간 진행도와 지도 표시.
+## Notes-zhCN: WoW Forever的副本任务准备、实时任务进度和地图标记。
+## Notes-zhTW: WoW Forever的地城任務準備、即時任務進度和地圖標記。
+## Author: Kushen
+## X-Credits: Maps of the Forever dungeons by Santiago Reyes (Atlas de Azeroth: Forever), see Media/Maps/CREDITS.txt.
+## Version: 1.9.13
+## Category: Quests
+## IconTexture: Interface\AddOns\ForeverDungeonScout\Media\Logo.tga
+## AddonCompartmentFunc: ForeverDungeonScout_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: ForeverDungeonScout_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: ForeverDungeonScout_OnAddonCompartmentLeave
+## SavedVariables: FiveeverDungeonGuideDB
+## OptionalDeps: Auctionator, TradeSkillMaster
+
+Libs\LibStub.lua
+Libs\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1.lua
+Data.lua
+State.lua
+Locale.lua
+Locale-itIT.lua
+Locale-ptBR.lua
+Locale-ruRU.lua
+Locale-koKR.lua
+Locale-zhCN.lua
+Locale-zhTW.lua
+Theme.lua
+Art.lua
+QuestState.lua
+Names.lua
+RichText.lua
+Widgets.lua
+Scrollbars.lua
+Progress.lua
+Maps.lua
+DungeonArt.lua
+Tier05.lua
+Summons.lua
+QuestMaterials.lua
+DropRates.lua
+OnyxiaChain.lua
+DungeonMapData.lua
+QuestMapPins.lua
+DungeonMaps.lua
+DungeonLevels.lua
+DungeonList.lua
+DungeonPage.lua
+Rewards.lua
+LootFilter.lua
+Quests.lua
+ChainPage.lua
+ChainGear.lua
+Preparation.lua
+BossGuide.lua
+QuestItems.lua
+Bosses.lua
+Search.lua
+Tracker.lua
+Controller.lua
+Keybindings.lua
+Gamepad.lua
+Raids.lua
+RaidCrafting.lua
+ReputationData.lua
+ReputationRecipes.lua
+Reputation.lua
+PvPData.lua
+PvP.lua
+RealsVendor.lua
+SituationalData.lua
+Situational.lua
+Rares.lua
+Stats.lua
+RealReminder.lua
+Aquamarine.lua
+StatsPage.lua
+Navigation.lua
+Options.lua
+Window.lua
+Integrations.lua
+Core.lua
+DataAudit.lua

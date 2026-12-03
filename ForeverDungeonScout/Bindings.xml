@@ -1,0 +1,11 @@
+<Bindings>
+    <Binding name="FIVEEVER_TOGGLE_GUIDE" header="FIVEEVER">
+        FiveeverGuideToggle()
+    </Binding>
+    <Binding name="FIVEEVER_TOGGLE_TRACKER">
+        FiveeverGuideToggleTracker()
+    </Binding>
+    <Binding name="FIVEEVER_TRACKER_NAV">
+        FiveeverGuideTrackerNav()
+    </Binding>
+</Bindings>
