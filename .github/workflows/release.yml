@@ -1,0 +1,36 @@
+# A new version tag (v1.9.14, ...) builds ForeverDungeonScout-<version>.zip and publishes it as a GitHub Release.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build zip
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          zip -r "ForeverDungeonScout-${VERSION}.zip" ForeverDungeonScout -x '*.bak'
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Forever Dungeon Scout ${{ env.VERSION }}
+          files: ForeverDungeonScout-${{ env.VERSION }}.zip
+          generate_release_notes: true
+  wago:
+    # Wago Addons upload (project vNAWzgKo), with the WAGO_API_TOKEN repository secret.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: BigWigsMods/packager@v2
+        with:
+          args: -t ForeverDungeonScout -a vNAWzgKo
+        env:
+          WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}

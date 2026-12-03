@@ -14,6 +14,7 @@
 ## Author: Kushen
 ## X-Credits: Maps of the Forever dungeons by Santiago Reyes (Atlas de Azeroth: Forever), see Media/Maps/CREDITS.txt.
 ## Version: 1.9.13
+## X-Wago-ID: vNAWzgKo
 ## Category: Quests
 ## IconTexture: Interface\AddOns\ForeverDungeonScout\Media\Logo.tga
 ## AddonCompartmentFunc: ForeverDungeonScout_OnAddonCompartmentClick
