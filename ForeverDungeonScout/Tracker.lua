@@ -520,6 +520,8 @@ A.RefreshTracker=function()
     -- Bosses as a grid of portraits: grey with a tick once killed, a gold glow on the next one,
     -- faded for optional bosses (and the guards a tribute run leaves alive).
     local SIZE,GAP=40,6
+    local BOSS_ROWS=2 -- rows a page; more bosses go on further pages
+    local pagerShown=false
     local COLS=math.max(1,math.floor((WIDTH-20+GAP)/(SIZE+GAP)))
     local function AddBoss(boss,kill,isNext,spare)
         bosses=bosses+1
@@ -626,9 +628,22 @@ A.RefreshTracker=function()
                         if kill then killed=killed+1 last=math.max(last or 0,kill.at or 0) end
                     end
                 end
-                local nextBoss
-                for _,boss in ipairs(list) do
+                -- Next boss: the first one still up after the boss you killed last (in route
+                -- order), so a boss you skipped stays behind you; none left after it, then the
+                -- first one still up.
+                local nextBoss,lastIndex,lastAt
+                for i,boss in ipairs(list) do
+                    local kill=Counts(boss) and kills["npc:"..boss.id]
+                    if kill and (not lastAt or (kill.at or 0)>=lastAt) then lastIndex,lastAt=i,kill.at or 0 end
+                end
+                for i=(lastIndex or 0)+1,#list do
+                    local boss=list[i]
                     if Counts(boss) and not kills["npc:"..boss.id] then nextBoss=boss break end
+                end
+                if not nextBoss then
+                    for _,boss in ipairs(list) do
+                        if Counts(boss) and not kills["npc:"..boss.id] then nextBoss=boss break end
+                    end
                 end
                 -- One line: count on the left, the next boss (or the clear time) on the right.
                 local right
@@ -637,20 +652,84 @@ A.RefreshTracker=function()
                 local count=(killed>=total and total>0 and A.C.green or "|cffffd24a")..killed.."/"..total.."|r"
                 if AddLabel((tribute and L["Tribute run"] or L["Bosses"]).."  "..count,"trackerBossesHidden",right) then
                     -- The bosses that count first (in route order), then the faded ones.
+                    local entries={}
                     for pass=1,2 do
                         for _,boss in ipairs(list) do
-                            if Counts(boss)==(pass==1) then AddBoss(boss,kills["npc:"..boss.id],boss==nextBoss,tribute and GUARD[boss.id]) end
+                            if Counts(boss)==(pass==1) then entries[#entries+1]={boss,kills["npc:"..boss.id],boss==nextBoss,tribute and GUARD[boss.id]} end
                         end
                     end
                     -- Then the chests you opened (the Gordok Tribute) and the trash, when they gave
                     -- rare or epic loot: hover them for it.
                     for _,boss in ipairs(area.bosses or {}) do
                         local kill=type(boss.id)=="number" and A.OBJECT_ICONS and A.OBJECT_ICONS[boss.id] and kills["npc:"..boss.id]
-                        if kill and #RareDrops(run,"npc:"..boss.id)>0 then AddBoss(boss,kill,false,false) end
+                        if kill and #RareDrops(run,"npc:"..boss.id)>0 then entries[#entries+1]={boss,kill,false,false} end
                     end
-                    if #TrashGear(run)>0 then AddBoss(TRASH,true,false,false) end
+                    if #TrashGear(run)>0 then entries[#entries+1]={TRASH,true,false,false} end
+                    -- Two rows a page. The page follows the next boss (or your last kill once
+                    -- cleared); the arrows flip pages until the next boss changes.
+                    local perPage=COLS*BOSS_ROWS
+                    local pages=math.max(1,math.ceil(#entries/perPage))
+                    local focusIndex,focusKey
+                    for i,e in ipairs(entries) do
+                        if e[3] then focusIndex,focusKey=i,"next:"..e[1].id break end
+                    end
+                    if not focusIndex then
+                        local at
+                        for i,e in ipairs(entries) do
+                            local kill=type(e[2])=="table" and e[2]
+                            if kill and e[1]~=TRASH and (not at or (kill.at or 0)>=at) then focusIndex,at=i,kill.at or 0 end
+                        end
+                        focusKey="done:"..(focusIndex or 0)
+                    end
+                    local pageKey=tostring(run)..":"..area.id..":"..tostring(wing and wing.key)..":"..focusKey
+                    if t.bossPageKey~=pageKey then
+                        t.bossPageKey=pageKey
+                        t.bossPage=math.ceil((focusIndex or 1)/perPage)
+                    end
+                    t.bossPage=math.min(math.max(1,t.bossPage or 1),pages)
+                    t.bossPages=pages
+                    for i=(t.bossPage-1)*perPage+1,math.min(#entries,t.bossPage*perPage) do
+                        local e=entries[i]
+                        AddBoss(e[1],e[2],e[3],e[4])
+                    end
                     local rows=math.ceil(bosses/COLS)
                     y=y-rows*(SIZE+GAP)-6
+                    if pages>1 then
+                        local pager=t.bossPager
+                        if not pager then
+                            pager=CreateFrame("Frame",nil,t.child)
+                            pager:SetSize(WIDTH-20,16)
+                            local function Arrow(dir)
+                                local b=CreateFrame("Button",nil,pager)
+                                b:SetSize(16,16)
+                                local tex=dir<0 and "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-" or "Interface\\Buttons\\UI-SpellbookIcon-NextPage-"
+                                b:SetNormalTexture(tex.."Up")
+                                b:SetPushedTexture(tex.."Down")
+                                b:SetDisabledTexture(tex.."Disabled")
+                                b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight","ADD")
+                                b:SetScript("OnClick",function()
+                                    t.bossPage=math.min(math.max(1,(t.bossPage or 1)+dir),t.bossPages or 1)
+                                    A.RefreshTracker()
+                                end)
+                                return b
+                            end
+                            pager.text=pager:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+                            pager.text:SetPoint("CENTER",pager,"CENTER",0,0)
+                            pager.prev=Arrow(-1)
+                            pager.prev:SetPoint("RIGHT",pager.text,"LEFT",-4,0)
+                            pager.next=Arrow(1)
+                            pager.next:SetPoint("LEFT",pager.text,"RIGHT",4,0)
+                            t.bossPager=pager
+                        end
+                        pager:ClearAllPoints()
+                        pager:SetPoint("TOPLEFT",t.child,"TOPLEFT",0,y+2)
+                        pager.text:SetText(t.bossPage.."/"..pages)
+                        pager.prev:SetEnabled(t.bossPage>1)
+                        pager.next:SetEnabled(t.bossPage<pages)
+                        pager:Show()
+                        y=y-18
+                        pagerShown=true
+                    end
                 end
             end
         end
@@ -757,6 +836,7 @@ A.RefreshTracker=function()
     for i=count+1,#t.rows do t.rows[i]:Hide() end
     for i=labels+1,#t.labels do t.labels[i]:Hide() end
     for i=bosses+1,#t.bossRows do t.bossRows[i]:Hide() end
+    if t.bossPager and not pagerShown then t.bossPager:Hide() end
     t.empty:ClearAllPoints()
     t.empty:SetPoint("TOPLEFT",t.child,"TOPLEFT",2,y-2)
     local noQuests=run==nil and count==0 and not A.db.trackerCollapsed
