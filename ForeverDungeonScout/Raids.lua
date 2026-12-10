@@ -9,6 +9,7 @@ local L = A.L
 -- Guide data only fills what the client does not know yet.
 
 local lastRequest=0
+local PaintEntrances
 
 local function Normal(text)
     local value=(text or ""):lower():gsub("^the ",""):gsub("[%s%p]","")
@@ -94,14 +95,17 @@ end
 
 function A.RaidEncounters(raid,lock,achievement)
     local bosses=raid.bosses or {}
+    -- The Trash entry (loot only) is not an encounter and has no criterion.
+    local count=0
+    for _,boss in ipairs(bosses) do if not boss.trash then count=count+1 end end
     local criteria=achievement and achievement.criteria or {}
-    local offset=#criteria==#bosses+1 and 1 or 0
+    local offset=#criteria==count+1 and 1 or 0
     local killed={}
     for _,boss in ipairs(lock and lock.bosses or {}) do if boss.killed then killed[Normal(boss.name)]=true end end
     local list={}
     for i,boss in ipairs(bosses) do
-        local criterion=#criteria>=#bosses and criteria[i+offset] or nil
-        local name=criterion and criterion.name~="" and criterion.name or boss.name
+        local criterion=not boss.trash and #criteria>=count and criteria[i+offset] or nil
+        local name=boss.trash and L["Trash"] or criterion and criterion.name~="" and criterion.name or boss.name
         list[i]={name=name,ever=criterion and criterion.done or false,
             thisID=killed[Normal(name)] or killed[Normal(boss.name)] or false}
     end
@@ -278,7 +282,7 @@ local function RenderBosses(page,raid)
         A.LayoutJournalRow(row,rowWidth,46,40)
         local portrait=boss.displayId and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID,row.portrait,boss.displayId)
         row.portrait:SetShown(portrait and true or false)
-        row.number:SetText(portrait and "" or i)
+        row.number:SetText((portrait or boss.trash) and "" or i)
         local encounter=encounters[i] or {}
         row.label:SetText(encounter.name or boss.name)
         row.label:ClearAllPoints()
@@ -481,6 +485,41 @@ function A.RaidShowHome()
     A.RefreshRaids()
 end
 
+-- Entrance buttons right of the zone line: one per way in (the Barrow Deeps has three).
+local function EntranceLabel(raid,entrance)
+    local place
+    local area
+    if entrance[4] then for _,a in ipairs(A.data.areas or {}) do if a.id==entrance[4] then area=a break end end end
+    if area then place=A.AreaName(area)
+    elseif C_Map and C_Map.GetMapInfo then
+        local ok,info=pcall(C_Map.GetMapInfo,entrance[1])
+        place=ok and info and info.name or nil
+    end
+    local label=L["%s entrance"]:format(A.RaidName(raid))
+    return place and place~="" and (label.." · "..place) or label,place
+end
+PaintEntrances=function(page,raid)
+    page.entranceButtons=page.entranceButtons or {}
+    local list=raid and (raid.entrances or (raid.entrance and {raid.entrance})) or {}
+    for i,entrance in ipairs(list) do
+        local button=page.entranceButtons[i]
+        if not button then
+            button=A.MapButton(page.header,22)
+            button:SetScript("OnClick",function(self) if self.position then A.ShowMap(self.position,self.label) end end)
+            button:SetScript("OnEnter",function(self) A.Tip(self,self.place or self.label,self.place and self.label or nil) end)
+            button:SetScript("OnLeave",A.HideTip)
+            page.entranceButtons[i]=button
+        end
+        button.position={entrance[1],entrance[2],entrance[3]}
+        button.label,button.place=EntranceLabel(raid,entrance)
+        button:ClearAllPoints()
+        if i==1 then button:SetPoint("LEFT",page.zone,"RIGHT",6,0)
+        else button:SetPoint("LEFT",page.entranceButtons[i-1],"RIGHT",3,0) end
+        button:Show()
+    end
+    for i=#list+1,#page.entranceButtons do page.entranceButtons[i]:Hide() end
+end
+
 local function PaintHeader(page,raid,lockouts,crafting)
     local header=page.header
     local art=raid and RAID_ART[raid.id] or crafting and RAID_ART.crafting or A.DEFAULT_ART
@@ -492,6 +531,7 @@ local function PaintHeader(page,raid,lockouts,crafting)
         page.zone:SetText(L["Hyjal Summit · Barrow Deeps"])
         page.badges:SetText(L["%d recipes"]:format(A.RaidCraftCount and A.RaidCraftCount() or 0))
         page.status:SetText("")
+        PaintEntrances(page,nil)
         return
     end
     if not raid then
@@ -500,11 +540,13 @@ local function PaintHeader(page,raid,lockouts,crafting)
         page.zone:SetText("")
         page.badges:SetText("")
         page.status:SetText("")
+        PaintEntrances(page,nil)
         return
     end
     page.title:SetText(A.RaidName(raid))
     page.title:SetTextColor(RaidColor(raid))
     page.zone:SetText(A.GuideText(raid.zone))
+    PaintEntrances(page,raid)
     page.badges:SetText(L["%d players"]:format(raid.size))
     local lock=A.RaidLockout(raid,lockouts)
     if lock then page.status:SetText(A.C.red..LockLine(lock,lock.reset).."|r")

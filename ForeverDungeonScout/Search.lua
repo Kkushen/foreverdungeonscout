@@ -171,6 +171,14 @@ Compute=function(search,areas)
         for _,raid in ipairs(A.data.raids or {}) do
             local name=A.RaidName and A.RaidName(raid) or raid.name
             if Has(name,search) or Has(raid.name,search) then Add({kind="raid",raid=raid,name=name},raid.id) end
+            -- Raid loot opens the raid's Loot tab on that boss.
+            for index,boss in ipairs(raid.bosses or {}) do
+                for _,item in ipairs(boss.loot or {}) do
+                    if ItemHit(item,search) then
+                        Add({kind="item",raid=raid,item=item,boss=boss,bossIndex=index,name=ClientName(item) or item.name},tostring(item.id or item.name).."@r"..raid.id..index)
+                    end
+                end
+            end
         end
         local summary=A.StatsSummaryFor and select(2,pcall(A.StatsSummaryFor,nil))
         if type(summary)=="table" and type(summary.areas)=="table" then
@@ -188,11 +196,15 @@ Compute=function(search,areas)
     return list
 end
 
-local function BossLabel(boss) return A.BossName and A.BossName(boss) or boss.name end
+local function BossLabel(boss)
+    if boss.trash then return L["Trash"] end
+    return A.BossName and A.BossName(boss) or boss.name
+end
 
 -- One line on where the result comes from, names coloured like the guide text.
 local function Where(entry)
     if entry.area then return A.AreaName(entry.area) end
+    if entry.raid and entry.kind=="item" then return A.RaidName(entry.raid) end
     if entry.faction then return L["Reputation"] end
     if entry.kind=="raid" then return L["Raids"] end
     if entry.kind=="stats" then return L["Stats"] end
@@ -294,11 +306,17 @@ function A.OpenSearchResult(entry)
         A.OpenFaction(entry.faction)
         return
     end
-    if entry.kind=="raid" then
+    if entry.raid then
         if f.section~="raids" then f:ShowSection("raids") end
         A.db.raidSelected=entry.raid.id
         A.raidMode="guide"
         f.raidsPage.detailOpen=true
+        if entry.kind=="item" then
+            -- Open the Loot tab on the boss that drops it.
+            f.raidsPage.viewRaid=entry.raid.id
+            f.raidsPage.bossIndex=entry.bossIndex or 1
+            A.raidView="bosses"
+        end
         A.RefreshRaids()
         return
     end

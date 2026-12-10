@@ -138,7 +138,7 @@ local function BuildSources()
     end
     for _,raid in ipairs(A.data.raids or {}) do
         for _,boss in ipairs(raid.bosses or {}) do
-            for _,item in ipairs(boss.loot or {}) do AddSource(item.id,L["Drops from %s"]:format(boss.name).." · "..(raid.name or ""),nil,nil) end
+            for _,item in ipairs(boss.loot or {}) do AddSource(item.id,L["Drops from %s"]:format(boss.trash and L["Trash"] or boss.name).." · "..(raid.name or ""),nil,nil) end
         end
     end
     for _,faction in ipairs(A.factions or {}) do
