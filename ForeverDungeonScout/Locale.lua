@@ -1019,3 +1019,8 @@ for locale,t in pairs({
     frFR={["/h"]="/h",["Item"]="Objet",["Optional"]="Facultatif",["Tracker"]="Suivi"},
     esES={["/h"]="/h",["Item"]="Objeto",["Optional"]="Opcional",["Tracker"]="Seguimiento"},
 }) do for k,v in pairs(t) do A.locales[locale][k]=v end end
+for locale,t in pairs({
+    deDE={["Boss tactics"]="Boss-Taktiken"},
+    frFR={["Boss tactics"]="Tactiques des boss"},
+    esES={["Boss tactics"]="Tácticas de jefes"},
+}) do for k,v in pairs(t) do A.locales[locale][k]=v end end

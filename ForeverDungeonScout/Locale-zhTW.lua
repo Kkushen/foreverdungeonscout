@@ -1,6 +1,7 @@
 local _, A = ...
 -- Traditional Chinese interface text. Keys are the English text; quest, item, boss and zone names come from the game client.
 A.locales.zhTW={
+    ["Boss tactics"]="首領戰術",
     ["  turned in outside"]="  在地城外交付",
     ["%d days ago"]="%d天前",
     ["%d drops with the current filters"]="當前篩選下掉落%d次",

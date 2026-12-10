@@ -1,6 +1,7 @@
 local _, A = ...
 -- Brazilian Portuguese interface text. Keys are the English text; quest, item, boss and zone names come from the game client.
 A.locales.ptBR={
+    ["Boss tactics"]="Táticas dos chefes",
     ["  turned in outside"]="  entregue fora da masmorra",
     ["%d days ago"]="há %d dias",
     ["%d drops with the current filters"]="%d quedas com os filtros atuais",

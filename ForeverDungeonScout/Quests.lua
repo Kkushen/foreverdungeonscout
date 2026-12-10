@@ -389,6 +389,19 @@ end
 -- Opens a quest of the current dungeon from anywhere (a quest item, a link in the prep text).
 function A.OpenQuest(area,q)
     if not (area and q) then return end
+    -- A raid's quest: the Raids page, Quests tab, with the quest open.
+    if area.kind=="raid" and area.raid then
+        local f=A.frame
+        if f.section~="raids" then f:ShowSection("raids") end
+        A.db.raidSelected=area.raid.id
+        A.raidMode="guide"
+        f.raidsPage.detailOpen=true
+        f.raidsPage.viewRaid=area.raid.id
+        A.raidView="quests"
+        A.expandedQuests[area.id..":"..q.id]=true
+        if A.RefreshRaids then A.RefreshRaids() end
+        return
+    end
     if A.selected~=area.id then A.SelectArea(area) end
     local prefix=area.id..":"
     for key in pairs(A.expandedQuests) do if key:sub(1,#prefix)==prefix then A.expandedQuests[key]=nil end end

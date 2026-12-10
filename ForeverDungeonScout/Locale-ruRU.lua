@@ -1,6 +1,7 @@
 local _, A = ...
 -- Russian interface text. Keys are the English text; quest, item, boss and zone names come from the game client.
 A.locales.ruRU={
+    ["Boss tactics"]="Тактика боссов",
     ["  turned in outside"]="  сдано вне подземелья",
     ["%d days ago"]="%d дн. назад",
     ["%d drops with the current filters"]="%d выпадений с текущими фильтрами",

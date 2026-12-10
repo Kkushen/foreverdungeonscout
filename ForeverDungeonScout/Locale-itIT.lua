@@ -1,6 +1,7 @@
 local _, A = ...
 -- Italian interface text. Keys are the English text; quest, item, boss and zone names come from the game client.
 A.locales.itIT={
+    ["Boss tactics"]="Tattiche dei boss",
     ["  turned in outside"]="  consegnate fuori dalla spedizione",
     ["%d days ago"]="%d giorni fa",
     ["%d drops with the current filters"]="%d bottini con i filtri attuali",

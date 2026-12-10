@@ -199,8 +199,38 @@ local function RaidQuests(raid)
     for _,q in ipairs(raid.quests or {}) do
         if A.Eligible(q) and not q.inlineOnly then list[#list+1]=q end
     end
+    for _,q in ipairs(raid.lootQuests or {}) do
+        if A.Eligible(q) then list[#list+1]=q end
+    end
     return list
 end
+
+local function LootQuests(raid)
+    local list={}
+    for _,q in ipairs(raid.lootQuests or {}) do if A.Eligible(q) then list[#list+1]=q end end
+    return list
+end
+
+-- Quest items in the loot: the quest they start, so a click opens it.
+local function FindQuest(raid,id)
+    for _,q in ipairs(raid.lootQuests or {}) do if q.id==id then return q end end
+    for _,q in ipairs(raid.quests or {}) do if q.id==id then return q end end
+end
+local function RaidLoot(raid,boss)
+    local faction=UnitFactionGroup and UnitFactionGroup("player")
+    local list={}
+    for _,item in ipairs(boss.loot or {}) do
+        if not (item.side and faction and item.side~=faction) then
+            if item.quest and not item.startsQuest then
+                local q=FindQuest(raid,item.quest)
+                if q then item.startsQuest,item.questArea=q,A.RaidArea(raid) end
+            end
+            list[#list+1]=item
+        end
+    end
+    return list
+end
+A.RaidLoot=RaidLoot
 
 -- Side tabs, in the same places as on a dungeon page (the guide sits where Prep is).
 local VIEWS={
@@ -216,6 +246,15 @@ local function RenderQuests(page,raid)
     -- A raid whose quests are an attunement chain (Onyxia) shows it like the Tier 0.5 page.
     if raid.chain and A.RenderChain then
         local y=A.RenderChain(area,content)
+        content.rowCount=0
+        local extra=LootQuests(raid)
+        if #extra>0 then
+            y=y-10
+            for _,q in ipairs(extra) do
+                local row=A.QuestRow(content,y,q,area)
+                y=y-row:GetHeight()-2
+            end
+        end
         content:SetHeight(math.max(1,-y+8))
         return
     end
@@ -260,6 +299,24 @@ local function RenderGuide(page,raid)
         y=Paragraph(content,y,A.C.gray..L["Skull: defeated this ID · Check: defeated before"].."|r")-4
     end
 
+    -- How each fight works, in boss order.
+    local tactics={}
+    for i,boss in ipairs(raid.bosses or {}) do
+        if not boss.trash and boss.mechanic and boss.mechanic~="" then tactics[#tactics+1]={boss=boss,index=i} end
+    end
+    if #tactics>0 then
+        Heading(content,y,L["Boss tactics"])
+        y=y-24
+        local all=A.RaidEncounters(raid,lock,achievement)
+        for _,entry in ipairs(tactics) do
+            local name=(all[entry.index] or {}).name or entry.boss.name
+            local label=A.PoolText(content,"GameFontNormal",12,y,width-24,name)
+            label:SetTextColor(RaidColor(raid))
+            y=y-16
+            y=Paragraph(content,y,A.GuideText(entry.boss.mechanic))-4
+        end
+    end
+
     if achievement then
         Heading(content,y,L["Legacy challenge"])
         y=y-24
@@ -294,7 +351,8 @@ local function RenderBosses(page,raid)
         row.label:SetPoint("LEFT",row,"LEFT",50,0)
         row.label:SetPoint("RIGHT",row,"RIGHT",-40,0)
         row.sub:SetText("")
-        row.right:SetText(boss.loot and #boss.loot>0 and #boss.loot or "")
+        local count=#RaidLoot(raid,boss)
+        row.right:SetText(count>0 and count or "")
         A.PaintJournalRow(row,i==page.bossIndex)
         row:SetScript("OnClick",function()
             page.bossIndex=i
@@ -312,9 +370,9 @@ local function RenderBosses(page,raid)
         local heading=A.PoolText(content,"GameFontNormal",8,y,width-16,name)
         heading:SetTextColor(RaidColor(raid))
         y=y-24
-        if boss.mechanic and boss.mechanic~="" then y=Paragraph(content,y,A.GuideText(boss.mechanic)) end
-        if boss.loot and #boss.loot>0 then
-            y=A.LootGrid(content,4,y,width-8,boss.loot)
+        local loot=RaidLoot(raid,boss)
+        if #loot>0 then
+            y=A.LootGrid(content,4,y,width-8,loot)
         else
             y=Paragraph(content,y,L["No equipment listed."],"GameFontDisable")
         end

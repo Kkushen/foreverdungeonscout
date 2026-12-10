@@ -29,8 +29,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # The packager wants a git checkout with the .toc at its top. The addon sits in a
+      # subfolder here, so copy it into its own little repository, tagged with this version.
+      - name: Package folder
+        run: |
+          mkdir .pkg
+          cp -r ForeverDungeonScout/. .pkg/
+          cd .pkg
+          git init -q
+          git config user.name "release"
+          git config user.email "release@localhost"
+          git add -A
+          git commit -qm "${GITHUB_REF_NAME}"
+          git tag "${GITHUB_REF_NAME}"
       - uses: BigWigsMods/packager@v2
         with:
-          args: -t ForeverDungeonScout -a vNAWzgKo
+          args: -t .pkg -a vNAWzgKo
         env:
           WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}

@@ -1,6 +1,7 @@
 local _, A = ...
 -- Korean interface text. Keys are the English text; quest, item, boss and zone names come from the game client.
 A.locales.koKR={
+    ["Boss tactics"]="우두머리 공략",
     ["  turned in outside"]="  던전 밖에서 완료",
     ["%d days ago"]="%d일 전",
     ["%d drops with the current filters"]="현재 필터로 %d회 획득",
