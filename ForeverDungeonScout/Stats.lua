@@ -1802,8 +1802,8 @@ function A.RunVendor(run)
     return value
 end
 
--- Loot value: each item at the best of its vendor price, its Auction House price (Auctionator
--- or TSM, when you have one) and, with an enchanter in the group, what disenchanting it gives
+-- Loot value: each item at the best of its vendor price, its Auction House price (TSM or
+-- Auctionator, when you have one) and, with an enchanter in the group, what disenchanting it gives
 -- (blue and purple gear only, valued at the shard's Auction House price).
 local DE_BLUE={{25,10978},{30,11084},{35,11138},{40,11139},{45,11177},{50,11178},{55,14343},{999,14344}}
 -- Purple gear: 2-4 shards (3 on average) up to level 55, then a Nexus Crystal (1-2 above 60).
@@ -1858,7 +1858,7 @@ function A.DisenchantValue(id)
 end
 -- Selling on the Auction House costs a 5% cut, so AH prices (items and shards) count at 95%.
 local AH_CUT=0.95
--- Auction House price: the cheapest listing in your latest Auctionator scan.
+-- Auction House price: TradeSkillMaster market value, else your latest Auctionator scan.
 function A.AuctionPriceStable(id)
     id=tonumber(id)
     return id and A.AuctionPrice and A.AuctionPrice(id) or nil

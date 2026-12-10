@@ -114,17 +114,20 @@ local function PartItems(q,steps,doneSteps)
     return list
 end
 
--- Auction House price of one item, in copper, from a price addon you have: Auctionator
--- (its last scan) or TradeSkillMaster (market value). nil when none of them knows it.
+-- Auction House price of one item, in copper, from a price addon you have. TradeSkillMaster
+-- first (market value, kept current by the TSM app; its latest minimum buyout when there's no
+-- market value), then Auctionator (its last scan). nil when none of them knows it.
 function A.AuctionPrice(id)
+    if TSM_API and TSM_API.GetCustomPriceValue then
+        for _,source in ipairs({"dbmarket","dbminbuyout"}) do
+            local ok,price=pcall(TSM_API.GetCustomPriceValue,source,"i:"..id)
+            if ok and type(price)=="number" and price>0 then return price,"TradeSkillMaster" end
+        end
+    end
     local api=Auctionator and Auctionator.API and Auctionator.API.v1
     if api and api.GetAuctionPriceByItemID then
         local ok,price=pcall(api.GetAuctionPriceByItemID,"ForeverDungeonScout",id)
         if ok and type(price)=="number" and price>0 then return price,"Auctionator" end
-    end
-    if TSM_API and TSM_API.GetCustomPriceValue then
-        local ok,price=pcall(TSM_API.GetCustomPriceValue,"dbmarket","i:"..id)
-        if ok and type(price)=="number" and price>0 then return price,"TradeSkillMaster" end
     end
 end
 
