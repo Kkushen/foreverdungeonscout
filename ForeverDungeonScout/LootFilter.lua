@@ -46,6 +46,13 @@ function A.ClassCanEquip(item,class)
         C_Item.RequestLoadItemDataByID(item.id)
     end
     class=class or select(2,UnitClass("player"))
+    -- Tier tokens: for the three classes of their group.
+    local tokenSlot,tokenGroup
+    if A.TierTokenInfo then tokenSlot,tokenGroup=A.TierTokenInfo(item) end
+    if tokenSlot then
+        for _,c in ipairs(A.TIER_TOKEN_GROUPS[tokenGroup]) do if c==class then return true end end
+        return false
+    end
     if not armor[class] or not ClassRestriction(item,class) then return false end
     local tags={}
     for _,tag in ipairs(item.tags or {}) do tags[tag]=true end
@@ -80,6 +87,7 @@ function A.ClassCanEquip(item,class)
 end
 
 function A.LootCategory(item)
+    if A.TierTokenInfo and A.TierTokenInfo(item) then return "armor" end
     local instant=C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
     if instant and item.id then
         local ok,_,_,_,slot,_,kind,sub=pcall(instant,item.id)

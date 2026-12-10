@@ -110,6 +110,89 @@ local function CreateClassCheck(parent)
     return check
 end
 
+-- The loot filter header, right-aligned at the top of a loot pane: categories and roles on the
+-- first row, the class tick and the picked category's item types on the second. Returns the
+-- width of the first row. Used by the dungeon boss pages and the raid Loot tab.
+function A.DrawLootFilters(detail,items,onChanged)
+    local function FilterButton(pool,size,x,y,icon,active,glow,tip,hint,onClick)
+        local button=A.Acquire(detail,pool,CreateFilterButton)
+        button:SetSize(size,size)
+        button:SetPoint("TOPRIGHT",detail,"TOPRIGHT",-x,y)
+        button:SetBackdropBorderColor(active and 1 or 0.45,active and 0.8 or 0.42,active and 0.25 or 0.35,1)
+        local shade=active and 1 or 0.62
+        button.icon:SetDesaturated(false)
+        button.icon:SetVertexColor(shade,shade,shade)
+        button.icon:SetAlpha(1)
+        Glow(button,glow)
+        button.icon:SetTexture("Interface\\Icons\\"..icon)
+        button:SetScript("OnClick",onClick)
+        button:SetScript("OnEnter",function(self)
+            GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+            GameTooltip:SetText(tip)
+            if hint then GameTooltip:AddLine(hint,0.8,0.8,0.8) end
+            GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    end
+    local x=4
+    for i=#A.LOOT_ROLES,1,-1 do
+        local entry=A.LOOT_ROLES[i]
+        local active=A.db.lootRole==entry[1]
+        FilterButton("roleButton",24,x,-2,entry[3],active,active,L[entry[2]],active and L["Click again to show everything."] or L["Click to show only these."],
+            function() A.db.lootRole=not active and entry[1] or nil onChanged() end)
+        x=x+28
+    end
+    local divider=A.PoolTexture(detail,"ARTWORK")
+    divider:SetColorTexture(0.85,0.68,0.3,0.4)
+    divider:SetSize(1,20)
+    divider:SetPoint("TOPRIGHT",detail,"TOPRIGHT",-(x+2),-4)
+    x=x+10
+    for i=#FILTERS,1,-1 do
+        local entry=FILTERS[i]
+        local category=entry[1]
+        local active=(A.db.lootCategory or "all")==category
+        FilterButton("filterButton",24,x,-2,entry[3],active,active and category~="all",entry[2],nil,
+            function() if A.db.lootCategory~=category then A.db.lootSub=nil end A.db.lootCategory=category onChanged() end)
+        x=x+28
+    end
+    local filtersWidth=x
+    local check=A.Acquire(detail,"classCheck",CreateClassCheck)
+    check:SetPoint("TOPRIGHT",detail,"TOPRIGHT",-4,-28)
+    check:SetChecked(A.db.classLootOnly==true)
+    Glow(check,A.db.classLootOnly==true)
+    check.caption:SetText(L["%s only"]:format(UnitClass("player") or L["Class"]))
+    check:SetScript("OnClick",function(self) A.db.classLootOnly=self:GetChecked() onChanged() end)
+    check:SetScript("OnEnter",function(self)
+        GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+        GameTooltip:SetText(L["Equipment for your class"])
+        GameTooltip:AddLine(L["Includes armor and weapons your class can train to use. Does not rank upgrades or filter by your current level. Items with unknown equipment types are hidden."],1,1,1,true)
+        GameTooltip:Show()
+    end)
+    check:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    local captionWidth=math.min(120,math.ceil(check.caption:GetStringWidth())+2)
+    check.caption:SetWidth(captionWidth)
+    x=4+22+2+captionWidth+12
+    local subtypes=A.LOOT_SUBTYPES[A.db.lootCategory or "all"]
+    if subtypes then
+        local category=A.db.lootCategory
+        local present={}
+        for _,item in ipairs(items or {}) do
+            if A.LootCategory(item)==category then local kind=A.ItemSubType(item,category) if kind then present[kind]=true end end
+        end
+        if A.db.lootSub then present[A.db.lootSub]=true end
+        for i=#subtypes,1,-1 do
+            local entry=subtypes[i]
+            if present[entry[1]] then
+                local active=A.db.lootSub==entry[1]
+                FilterButton("subTypeButton",20,x,-29,entry[3],active,active,L[entry[2]],active and L["Click again to show everything."] or L["Click to show only these."],
+                    function() A.db.lootSub=not active and entry[1] or nil onChanged() end)
+                x=x+24
+            end
+        end
+    end
+    return filtersWidth
+end
+
 -- Recipes (patterns, plans, formulas...) go after the gear: many bosses share the same
 -- world-drop recipes, which otherwise fill the top of the list. Stable: order kept otherwise.
 local function IsRecipe(item)
@@ -238,82 +321,7 @@ function A.RefreshBossDetail(area)
     -- Row 2: the class filter, and left of it the item types of the picked category.
     -- Every icon keeps its colours: the picked one at full brightness with a gold edge,
     -- the others a step darker.
-    local function FilterButton(pool,size,x,y,icon,active,glow,tip,hint,onClick)
-        local button=A.Acquire(detail,pool,CreateFilterButton)
-        button:SetSize(size,size)
-        button:SetPoint("TOPRIGHT",detail,"TOPRIGHT",-x,y)
-        button:SetBackdropBorderColor(active and 1 or 0.45,active and 0.8 or 0.42,active and 0.25 or 0.35,1)
-        local shade=active and 1 or 0.62
-        button.icon:SetDesaturated(false)
-        button.icon:SetVertexColor(shade,shade,shade)
-        button.icon:SetAlpha(1)
-        Glow(button,glow)
-        button.icon:SetTexture("Interface\\Icons\\"..icon)
-        button:SetScript("OnClick",onClick)
-        button:SetScript("OnEnter",function(self)
-            GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-            GameTooltip:SetText(tip)
-            if hint then GameTooltip:AddLine(hint,0.8,0.8,0.8) end
-            GameTooltip:Show()
-        end)
-        button:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    end
-    local x=4
-    for i=#A.LOOT_ROLES,1,-1 do
-        local entry=A.LOOT_ROLES[i]
-        local active=A.db.lootRole==entry[1]
-        FilterButton("roleButton",24,x,-2,entry[3],active,active,L[entry[2]],active and L["Click again to show everything."] or L["Click to show only these."],
-            function() A.db.lootRole=not active and entry[1] or nil LootChanged() end)
-        x=x+28
-    end
-    local divider=A.PoolTexture(detail,"ARTWORK")
-    divider:SetColorTexture(0.85,0.68,0.3,0.4)
-    divider:SetSize(1,20)
-    divider:SetPoint("TOPRIGHT",detail,"TOPRIGHT",-(x+2),-4)
-    x=x+10
-    for i=#FILTERS,1,-1 do
-        local entry=FILTERS[i]
-        local category=entry[1]
-        local active=(A.db.lootCategory or "all")==category
-        FilterButton("filterButton",24,x,-2,entry[3],active,active and category~="all",entry[2],nil,
-            function() if A.db.lootCategory~=category then A.db.lootSub=nil end A.db.lootCategory=category LootChanged() end)
-        x=x+28
-    end
-    local filtersWidth=x
-    local check=A.Acquire(detail,"classCheck",CreateClassCheck)
-    check:SetPoint("TOPRIGHT",detail,"TOPRIGHT",-4,-28)
-    check:SetChecked(A.db.classLootOnly==true)
-    Glow(check,A.db.classLootOnly==true)
-    check.caption:SetText(L["%s only"]:format(UnitClass("player") or L["Class"]))
-    check:SetScript("OnClick",function(self) A.db.classLootOnly=self:GetChecked() LootChanged() end)
-    check:SetScript("OnEnter",function(self)
-        GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-        GameTooltip:SetText(L["Equipment for your class"])
-        GameTooltip:AddLine(L["Includes armor and weapons your class can train to use. Does not rank upgrades or filter by your current level. Items with unknown equipment types are hidden."],1,1,1,true)
-        GameTooltip:Show()
-    end)
-    check:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    local captionWidth=math.min(120,math.ceil(check.caption:GetStringWidth())+2)
-    check.caption:SetWidth(captionWidth)
-    x=4+22+2+captionWidth+12
-    local subtypes=A.LOOT_SUBTYPES[A.db.lootCategory or "all"]
-    if subtypes then
-        local category=A.db.lootCategory
-        local present={}
-        for _,item in ipairs(boss.loot or {}) do
-            if A.LootCategory(item)==category then local kind=A.ItemSubType(item,category) if kind then present[kind]=true end end
-        end
-        if A.db.lootSub then present[A.db.lootSub]=true end
-        for i=#subtypes,1,-1 do
-            local entry=subtypes[i]
-            if present[entry[1]] then
-                local active=A.db.lootSub==entry[1]
-                FilterButton("subTypeButton",20,x,-29,entry[3],active,active,L[entry[2]],active and L["Click again to show everything."] or L["Click to show only these."],
-                    function() A.db.lootSub=not active and entry[1] or nil LootChanged() end)
-                x=x+24
-            end
-        end
-    end
+    local filtersWidth=A.DrawLootFilters(detail,boss.loot,LootChanged)
     local headingX=8
     if Portrait(detail,boss,24,6,-3) then headingX=36 end
     local titleWidth=math.max(80,width-headingX-filtersWidth-8)
