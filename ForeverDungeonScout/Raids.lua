@@ -102,11 +102,14 @@ function A.RaidEncounters(raid,lock,achievement)
     local offset=#criteria==count+1 and 1 or 0
     local killed={}
     for _,boss in ipairs(lock and lock.bosses or {}) do if boss.killed then killed[Normal(boss.name)]=true end end
+    -- A criterion with the boss's own name wins (English clients); otherwise by position.
+    local byName={}
+    for _,criterion in ipairs(criteria) do if criterion.name and criterion.name~="" then byName[Normal(criterion.name)]=criterion end end
     local list={}
     for i,boss in ipairs(bosses) do
-        local criterion=not boss.trash and #criteria>=count and criteria[i+offset] or nil
+        local criterion=not boss.trash and (byName[Normal(boss.name)] or (#criteria>=count and criteria[i+offset])) or nil
         local name=boss.trash and L["Trash"] or criterion and criterion.name~="" and criterion.name or boss.name
-        list[i]={name=name,ever=criterion and criterion.done or false,
+        list[i]={name=name,trash=boss.trash,ever=criterion and criterion.done or false,
             thisID=killed[Normal(name)] or killed[Normal(boss.name)] or false}
     end
     return list
@@ -235,7 +238,8 @@ local function RenderGuide(page,raid)
     if raid.intro and raid.intro~="" then y=Paragraph(content,y,A.GuideText(raid.intro),"GameFontHighlight")-4 end
     for _,line in ipairs(raid.guide or {}) do y=Paragraph(content,y,"· "..A.RichText(A.RaidArea(raid),A.GuideText(line))) end
 
-    local encounters=A.RaidEncounters(raid,lock,achievement)
+    local encounters={}
+    for _,encounter in ipairs(A.RaidEncounters(raid,lock,achievement)) do if not encounter.trash then encounters[#encounters+1]=encounter end end
     if #encounters>0 then
         Heading(content,y,L["Encounters (%d)"]:format(#encounters))
         y=y-24
@@ -280,7 +284,8 @@ local function RenderBosses(page,raid)
         local row=A.Acquire(list,"raidBoss",A.CreateJournalRow)
         row:SetPoint("TOPLEFT",list,"TOPLEFT",2,-2-(i-1)*50)
         A.LayoutJournalRow(row,rowWidth,46,40)
-        local portrait=boss.displayId and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID,row.portrait,boss.displayId)
+        local display=not boss.trash and A.BossDisplayID and A.BossDisplayID(boss)
+        local portrait=display and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID,row.portrait,display)
         row.portrait:SetShown(portrait and true or false)
         row.number:SetText((portrait or boss.trash) and "" or i)
         local encounter=encounters[i] or {}
