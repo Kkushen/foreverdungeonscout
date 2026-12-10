@@ -1024,3 +1024,8 @@ for locale,t in pairs({
     frFR={["Boss tactics"]="Tactiques des boss"},
     esES={["Boss tactics"]="Tácticas de jefes"},
 }) do for k,v in pairs(t) do A.locales[locale][k]=v end end
+for locale,t in pairs({
+    deDE={["Click to see what it turns into."]="Klicken: zeigt, wozu es wird.",["Loren Ravenlock (%s) turns it in with the quest %s (%s)."]="Loren Ravenlock (%s) tauscht es mit der Quest %s (%s).",["Mount Hyjal"]="Hyjal",["Holy"]="Heilig",["Shadow"]="Schatten",["Restoration"]="Wiederherstellung",["Tank"]="Tank",["Feral"]="Wilder Kampf",["Balance"]="Gleichgewicht",["Damage"]="Schaden",["Retribution"]="Vergeltung",["Enhancement"]="Verstärkung",["Elemental"]="Elementar"},
+    frFR={["Click to see what it turns into."]="Cliquez pour voir ce qu’il devient.",["Loren Ravenlock (%s) turns it in with the quest %s (%s)."]="Loren Ravenlock (%s) l’échange avec la quête %s (%s).",["Mount Hyjal"]="Mont Hyjal",["Holy"]="Sacré",["Shadow"]="Ombre",["Restoration"]="Restauration",["Tank"]="Tank",["Feral"]="Combat farouche",["Balance"]="Équilibre",["Damage"]="Dégâts",["Retribution"]="Vindicte",["Enhancement"]="Amélioration",["Elemental"]="Élémentaire"},
+    esES={["Click to see what it turns into."]="Haz clic para ver en qué se convierte.",["Loren Ravenlock (%s) turns it in with the quest %s (%s)."]="Loren Ravenlock (%s) lo cambia con la misión %s (%s).",["Mount Hyjal"]="Monte Hyjal",["Holy"]="Sagrado",["Shadow"]="Sombras",["Restoration"]="Restauración",["Tank"]="Tanque",["Feral"]="Combate feral",["Balance"]="Equilibrio",["Damage"]="Daño",["Retribution"]="Reprensión",["Enhancement"]="Mejora",["Elemental"]="Elemental"},
+}) do for k,v in pairs(t) do A.locales[locale][k]=v end end

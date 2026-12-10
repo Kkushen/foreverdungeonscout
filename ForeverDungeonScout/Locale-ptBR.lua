@@ -1,6 +1,19 @@
 local _, A = ...
 -- Brazilian Portuguese interface text. Keys are the English text; quest, item, boss and zone names come from the game client.
 A.locales.ptBR={
+    ["Click to see what it turns into."]="Clique para ver no que ele se transforma.",
+    ["Loren Ravenlock (%s) turns it in with the quest %s (%s)."]="Loren Ravenlock (%s) troca com a missão %s (%s).",
+    ["Mount Hyjal"]="Monte Hyjal",
+    ["Holy"]="Sagrado",
+    ["Shadow"]="Sombra",
+    ["Restoration"]="Restauração",
+    ["Tank"]="Tanque",
+    ["Feral"]="Combate feral",
+    ["Balance"]="Equilíbrio",
+    ["Damage"]="Dano",
+    ["Retribution"]="Retribuição",
+    ["Enhancement"]="Aperfeiçoamento",
+    ["Elemental"]="Elemental",
     ["Boss tactics"]="Táticas dos chefes",
     ["  turned in outside"]="  entregue fora da masmorra",
     ["%d days ago"]="há %d dias",

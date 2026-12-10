@@ -13,7 +13,7 @@
 ## Notes-zhTW: WoW Forever的地城任務準備、即時任務進度和地圖標記。
 ## Author: Kushen
 ## X-Credits: Maps of the Forever dungeons by Santiago Reyes (Atlas de Azeroth: Forever), see Media/Maps/CREDITS.txt.
-## Version: 1.11.6
+## Version: 1.12.0
 ## X-Wago-ID: vNAWzgKo
 ## Category: Quests
 ## IconTexture: Interface\AddOns\ForeverDungeonScout\Media\Logo.tga
@@ -57,6 +57,8 @@ DungeonLevels.lua
 DungeonList.lua
 DungeonPage.lua
 Rewards.lua
+TierTokens.lua
+TierTokenMenu.lua
 LootFilter.lua
 Quests.lua
 ChainPage.lua

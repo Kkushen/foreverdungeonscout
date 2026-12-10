@@ -1,6 +1,19 @@
 local _, A = ...
 -- Italian interface text. Keys are the English text; quest, item, boss and zone names come from the game client.
 A.locales.itIT={
+    ["Click to see what it turns into."]="Clicca per vedere in cosa si trasforma.",
+    ["Loren Ravenlock (%s) turns it in with the quest %s (%s)."]="Loren Ravenlock (%s) lo scambia con la missione %s (%s).",
+    ["Mount Hyjal"]="Monte Hyjal",
+    ["Holy"]="Sacro",
+    ["Shadow"]="Ombra",
+    ["Restoration"]="Rigenerazione",
+    ["Tank"]="Difensore",
+    ["Feral"]="Aggressore ferino",
+    ["Balance"]="Equilibrio",
+    ["Damage"]="Danno",
+    ["Retribution"]="Castigo",
+    ["Enhancement"]="Potenziamento",
+    ["Elemental"]="Elementale",
     ["Boss tactics"]="Tattiche dei boss",
     ["  turned in outside"]="  consegnate fuori dalla spedizione",
     ["%d days ago"]="%d giorni fa",

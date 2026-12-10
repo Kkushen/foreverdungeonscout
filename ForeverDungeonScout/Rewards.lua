@@ -203,6 +203,7 @@ local function ItemTooltip(self)
         GameTooltip:AddLine(L["Starts a quest"]..": "..A.QuestName(reward.startsQuest),1,0.82,0,true)
         GameTooltip:AddLine(L["Click to open the quest."],0.6,0.8,1)
     end
+    if A.TierTokenInfo and A.TierTokenInfo(reward) then GameTooltip:AddLine(L["Click to see what it turns into."],0.6,0.8,1) end
     if reward.tipCost then GameTooltip:AddLine(reward.tipCost,1,1,1) end
     local have=A.ItemOwned(reward.id)
     if have=="item" then GameTooltip:AddLine(L["You have this item."],0.35,0.9,0.4)
@@ -287,6 +288,12 @@ local function ItemClick(self)
         return
     end
     if self.reward.startsQuest and A.OpenQuest then A.OpenQuest(self.reward.questArea,self.reward.startsQuest) return end
+    -- A tier token: a menu of the pieces it turns into.
+    if A.ShowTierTokenMenu and A.TierTokenInfo and A.TierTokenInfo(self.reward) then
+        GameTooltip:Hide()
+        A.ShowTierTokenMenu(self,self.reward)
+        return
+    end
     -- "All encounters": open the boss that drops the item, with the item lit up.
     local reward=self.reward
     if reward.openBoss and reward.openArea and A.OpenBoss then

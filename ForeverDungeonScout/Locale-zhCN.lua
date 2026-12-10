@@ -1,6 +1,19 @@
 local _, A = ...
 -- Simplified Chinese interface text. Keys are the English text; quest, item, boss and zone names come from the game client.
 A.locales.zhCN={
+    ["Click to see what it turns into."]="点击查看可兑换的物品。",
+    ["Loren Ravenlock (%s) turns it in with the quest %s (%s)."]="在%s找洛伦·拉文洛克，完成任务%s（%s）兑换。",
+    ["Mount Hyjal"]="海加尔山",
+    ["Holy"]="神圣",
+    ["Shadow"]="暗影",
+    ["Restoration"]="恢复",
+    ["Tank"]="坦克",
+    ["Feral"]="野性",
+    ["Balance"]="平衡",
+    ["Damage"]="伤害",
+    ["Retribution"]="惩戒",
+    ["Enhancement"]="增强",
+    ["Elemental"]="元素",
     ["Boss tactics"]="首领战术",
     ["  turned in outside"]="  在副本外交付",
     ["%d days ago"]="%d天前",
