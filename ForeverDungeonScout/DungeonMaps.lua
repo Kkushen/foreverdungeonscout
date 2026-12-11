@@ -208,6 +208,8 @@ local PAINTED={
         {label="Depths of the Fallen Grove",file="BlackmawHoldFallenGrove"},{label="Depths of the Elders",file="BlackmawHoldElders"},
         {label="Depths of the Burrow",file="BlackmawHoldBurrow"},{label="Depths of Forbidden Magic",file="BlackmawHoldForbiddenMagic"}},
     ["new-8"]={{file="ShapersTerrace"}},
+    -- Raids (area id "raid-<id>"). A portrait map: 763x1024 of the 1024 px picture.
+    ["raid-barrow"]={{file="BarrowDeeps",width=763,height=1024}},
 }
 -- Boss spots on the painted maps ({floor, x%, y%}).
 local PAINTED_PINS={
@@ -236,6 +238,9 @@ local PAINTED_PINS={
     -- Shaper's Terrace
     [253201]={1,8.3,40.4}, [261812]={1,62.8,73.6}, [261813]={1,37.3,62.4}, [262127]={1,84.6,60.2}, [261974]={1,13.8,62.9},
     [262297]={1,10.7,14.0}, [262081]={1,42.6,70.2}, [272561]={1,51.0,30.0}, [261811]={1,64.5,38.7}, [261809]={1,73.4,59.0},
+    -- Barrow Deeps (first guesses, to be dragged into place): Chillhowl, Elder Tangleclaw,
+    -- Khalith the Dreadspinner, Well of Sorrow, Amethrax.
+    [259867]={1,36.0,51.0}, [259904]={1,81.0,76.5}, [259902]={1,16.5,31.0}, [259866]={1,47.0,22.0}, [259907]={1,77.5,50.0},
 }
 
 -- Pins you placed yourself (Alt+drag on a pin, Alt+right-click for the next floor), saved for
@@ -345,8 +350,9 @@ local function ShippedFloors(area)
     local floors={}
     for _,floor in ipairs(PAINTED[area.id] or {}) do
         local file="Interface\\AddOns\\"..A.addonName.."\\Media\\Maps\\Painted\\"..floor.file..".blp"
-        floors[#floors+1]={label=floor.label,width=1002,height=668,tileWidth=1002,tileHeight=668,columns=1,textures={file},
-            coords={0,1,0,683/1024},painted=true}
+        local w,h=floor.width or 1002,floor.height or 668
+        floors[#floors+1]={label=floor.label,width=w,height=h,tileWidth=w,tileHeight=h,columns=1,textures={file},
+            coords=floor.width and {0,w/1024,0,h/1024} or {0,1,0,683/1024},painted=true}
     end
     for _,floor in ipairs(A.dungeonMaps[area.id] or {}) do
         local textures={}
@@ -702,6 +708,8 @@ local ENTRANCES={
     ["strat"]={{2,67.7,86.3,"Service entrance"},{1,66.5,86.7,"Main gate"}}, -- placeholder, drag it into place
     ["lbrs"]={{1,23.4,35.1}},
     ["scholo"]={{2,50,50}}, -- placeholder, drag it into place
+    -- Barrow Deeps (painted map): first guesses, to be dragged into place.
+    ["raid-barrow"]={{1,64.5,98.0,"Mount Hyjal"},{1,7.0,21.0,"Winterspring"},{1,91.5,48.0,"Blackmaw Hold"}},
 }
 A.DUNGEON_ENTRANCES=ENTRANCES
 local PORTAL_ICON="Interface\\Icons\\Spell_Arcane_PortalUnderCity"
@@ -944,7 +952,7 @@ function A.DrawDungeonFloor(holder,area,floor,floorIndex,box,clickable)
         local overrides=PinOverrides()
         local n=0
         local size=math.floor(math.max(18,math.min(30,28*scale/0.6))+0.5)
-        for index,spot in ipairs(not floor.painted and ENTRANCES[area.id] or {}) do
+        for index,spot in ipairs((not floor.painted or area.kind=="raid") and ENTRANCES[area.id] or {}) do
             local key="e:"..area.id..":"..index
             local own=overrides and overrides[key]
             local pos=(type(own)=="table" and own[1]) and own or spot
