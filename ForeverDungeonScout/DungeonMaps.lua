@@ -208,8 +208,8 @@ local PAINTED={
         {label="Depths of the Fallen Grove",file="BlackmawHoldFallenGrove"},{label="Depths of the Elders",file="BlackmawHoldElders"},
         {label="Depths of the Burrow",file="BlackmawHoldBurrow"},{label="Depths of Forbidden Magic",file="BlackmawHoldForbiddenMagic"}},
     ["new-8"]={{file="ShapersTerrace"}},
-    -- Raids (area id "raid-<id>"). A portrait map: 763x1024 of the 1024 px picture.
-    ["raid-barrow"]={{file="BarrowDeeps",width=763,height=1024}},
+    -- Raids (area id "raid-<id>"): the map fills the top 1024x768 of the 1024 px picture.
+    ["raid-barrow"]={{file="BarrowDeeps",width=1024,height=768}},
 }
 -- Boss spots on the painted maps ({floor, x%, y%}).
 local PAINTED_PINS={
@@ -238,9 +238,9 @@ local PAINTED_PINS={
     -- Shaper's Terrace
     [253201]={1,8.3,40.4}, [261812]={1,62.8,73.6}, [261813]={1,37.3,62.4}, [262127]={1,84.6,60.2}, [261974]={1,13.8,62.9},
     [262297]={1,10.7,14.0}, [262081]={1,42.6,70.2}, [272561]={1,51.0,30.0}, [261811]={1,64.5,38.7}, [261809]={1,73.4,59.0},
-    -- Barrow Deeps (placed in game, 11 Dec): Chillhowl, Elder Tangleclaw, Khalith the Dreadspinner,
-    -- Well of Sorrow, Amethrax.
-    [259867]={1,51.6,48.5}, [259904]={1,81.6,78.2}, [259902]={1,49.3,13.3}, [259866]={1,15.9,31.6}, [259907]={1,77.5,50.0},
+    -- Barrow Deeps (first guesses on the new map, to be dragged into place): Chillhowl,
+    -- Elder Tangleclaw, Khalith the Dreadspinner, Well of Sorrow, Amethrax.
+    [259867]={1,48.6,66.0}, [259904]={1,76.0,20.3}, [259902]={1,18.2,52.1}, [259866]={1,26.0,83.3}, [259907]={1,48.2,23.1},
 }
 
 -- Pins you placed yourself (Alt+drag on a pin, Alt+right-click for the next floor), saved for
@@ -270,8 +270,10 @@ local function PinOverrides()
         account.pinOverrides["e:strat:2"]=nil -- Stratholme main gate, now in the guide
     end
     -- 1.12.9: the Barrow Deeps pins placed in game went into the guide.
-    if not account.pinsBakedBarrow then
+    -- 1.12.10: a new Barrow Deeps map; spots placed on the old one no longer fit.
+    if not account.pinsBakedBarrow2 then
         account.pinsBakedBarrow=true
+        account.pinsBakedBarrow2=true
         for _,key in ipairs({"259866p","259867p","259902p","259904p","e:raid-barrow:1","e:raid-barrow:2","e:raid-barrow:3"}) do
             account.pinOverrides[key]=nil
         end
@@ -716,7 +718,7 @@ local ENTRANCES={
     ["lbrs"]={{1,23.4,35.1}},
     ["scholo"]={{2,50,50}}, -- placeholder, drag it into place
     -- Barrow Deeps (painted map, placed in game 11 Dec).
-    ["raid-barrow"]={{1,6.0,19.4,"Mount Hyjal"},{1,21.4,60.0,"Winterspring"},{1,62.6,97.6,"Blackmaw Hold"}},
+    ["raid-barrow"]={{1,20.8,92.6,"Mount Hyjal"},{1,38.2,78.7,"Winterspring"},{1,97.0,42.8,"Blackmaw Hold"}},
 }
 A.DUNGEON_ENTRANCES=ENTRANCES
 local PORTAL_ICON="Interface\\Icons\\Spell_Arcane_PortalUnderCity"
