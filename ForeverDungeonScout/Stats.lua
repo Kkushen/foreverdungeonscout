@@ -1867,7 +1867,8 @@ local GOLD=10000
 -- Only items that really sell count at their AH price (all prices before the cut):
 -- never gray junk, soulbound items or recipes/schematics (they sit there for weeks);
 -- green gear, books, librams and other odd items only from 10g; blue and purple gear from
--- 5g; and everything at least twice its vendor price, else it's not worth the trip.
+-- 5g; food, potions, trade goods and the rest from 1g each (no cheap food and water);
+-- and everything at least twice its vendor price, else it's not worth the trip.
 local function WorthOnAH(ah,vendor,quality,classID,bindType)
     if not ah or ah<=0 then return false end
     if quality==0 or bindType==1 or classID==9 then return false end
@@ -1877,7 +1878,7 @@ local function WorthOnAH(ah,vendor,quality,classID,bindType)
         return ah>=10*GOLD
     end
     if classID==12 or classID==15 or classID==nil then return ah>=10*GOLD end
-    return true
+    return ah>=GOLD
 end
 -- Auction House prices on: your choice in the meter menu, else on.
 function A.AuctionValues()
