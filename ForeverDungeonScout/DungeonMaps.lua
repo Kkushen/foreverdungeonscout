@@ -242,12 +242,16 @@ local PAINTED_PINS={
     -- Barrow Deeps (first guesses on the new map, to be dragged into place): Chillhowl,
     -- Elder Tangleclaw, Khalith the Dreadspinner, Well of Sorrow, Amethrax.
     [259867]={1,48.6,66.0}, [259904]={1,76.0,20.3}, [259902]={1,18.2,52.1}, [259866]={1,26.0,83.3}, [259907]={1,48.2,23.1},
-    -- Hyjal Summit (best guesses along the route from the west, to be dragged into place). Bosses
-    -- without an npc id go by name.
-    [249790]={1,14.3,50.9}, [250076]={1,43.0,48.6}, [250081]={1,53.8,44.0}, [257638]={1,49.0,37.6},
-    [250070]={1,53.0,26.6}, [250075]={1,57.7,32.4}, [250077]={1,67.7,46.9}, [249787]={1,75.5,48.6},
-    [253861]={1,89.0,48.6}, [250074]={1,78.0,34.7}, [250082]={1,94.2,67.1}, ["Nythus the Dreambound"]={1,38.2,63.1},
-    [256466]={1,31.3,79.9},
+    -- Hyjal Summit (guesses from the wing layout, to be dragged into place): Bandalar in the west;
+    -- north wing (The Undergrove) Old Gloomlurker, Gharalis, Kathris; east wing (Verdant Labyrinth)
+    -- Ancient of Decay, Time-Lost Battalion, Sylvestris Dusksong; south wing (Southern Peaks, the snow)
+    -- Anara Chillwind, Elder Minderel, Tracker Stillwind; then the Rootspire past Bandalar: Council of
+    -- Thorns, Nythus, The Wild King. Bosses without an npc id go by name.
+    [249790]={1,14.3,50.9},
+    [250070]={1,53.0,26.6}, [250075]={1,57.7,32.4}, [250077]={1,49.0,37.6},
+    [250076]={1,56.4,46.3}, [250081]={1,75.5,48.6}, [257638]={1,94.2,67.1},
+    [249787]={1,38.2,63.1}, [253861]={1,32.0,76.4}, [250074]={1,21.7,83.3},
+    [250082]={1,10.4,57.0}, ["Nythus the Dreambound"]={1,18.0,45.0}, [256466]={1,8.0,45.0},
 }
 
 -- Pins you placed yourself (Alt+drag on a pin, Alt+right-click for the next floor), saved for
