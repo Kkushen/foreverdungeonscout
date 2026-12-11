@@ -1,6 +1,9 @@
 local _, A = ...
 -- Korean interface text. Keys are the English text; quest, item, boss and zone names come from the game client.
 A.locales.koKR={
+    ["Tier set"]="티어 세트",
+    ["Tier piece from %s"]="%s 교환 티어 부위",
+    ["Search loot"]="전리품 검색",
     ["Click to see what it turns into."]="클릭하면 무엇으로 바뀌는지 봅니다.",
     ["Loren Ravenlock (%s) turns it in with the quest %s (%s)."]="로렌 레이븐락(%s)에게 퀘스트 %s(%s)로 교환합니다.",
     ["Mount Hyjal"]="하이잘 산",

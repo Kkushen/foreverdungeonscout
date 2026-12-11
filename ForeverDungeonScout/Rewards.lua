@@ -296,6 +296,10 @@ local function ItemClick(self)
     end
     -- "All encounters": open the boss that drops the item, with the item lit up.
     local reward=self.reward
+    if reward.raidBossIndex and A.OpenRaidBoss then
+        A.OpenRaidBoss(nil,reward.raidBossIndex,reward.id or reward.name)
+        return
+    end
     if reward.openBoss and reward.openArea and A.OpenBoss then
         A.searchItem=reward.id or reward.name
         A.OpenBoss(reward.openArea,reward.openBoss)

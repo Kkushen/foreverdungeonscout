@@ -331,16 +331,79 @@ local function RenderGuide(page,raid)
 end
 
 -- Loot: the journal's boss list on the left, the chosen boss's drops on the right.
+-- Every boss's loot in one list (plus trash), each item marked with where it drops; a click
+-- opens that boss.
+local function AllRaidLoot(raid,encounters)
+    local list,seen={},{}
+    for i,boss in ipairs(raid.bosses or {}) do
+        local name=(encounters[i] or {}).name or boss.name
+        for _,item in ipairs(RaidLoot(raid,boss)) do
+            local key=item.id or item.name
+            if not seen[key] then
+                local copy={}
+                for k,v in pairs(item) do copy[k]=v end
+                copy.source=name
+                copy.raidBossIndex=i
+                seen[key]=copy
+                list[#list+1]=copy
+            elseif not seen[key].source:find(name,1,true) then
+                seen[key].source=seen[key].source..", "..name
+            end
+        end
+    end
+    return list
+end
+function A.OpenRaidBoss(raidID,index,itemKey)
+    local page=A.frame and A.frame.raidsPage
+    if not page then return end
+    page.bossIndex=index
+    A.searchItem=itemKey
+    if page.lootScroll then page.lootScroll:SetVerticalScroll(0) end
+    A.RefreshRaids()
+end
+
 local function RenderBosses(page,raid)
     local list,content=page.content,page.lootContent
     local encounters=A.RaidEncounters(raid,A.RaidLockout(raid),A.RaidAchievement(raid))
     local bosses=raid.bosses or {}
-    page.bossIndex=math.max(1,math.min(page.bossIndex or 1,#bosses))
+    -- 0 is "All encounters", above the bosses.
+    page.bossIndex=math.max(0,math.min(page.bossIndex or 1,#bosses))
     local rowWidth=math.max(180,list:GetWidth()-6)
-    for i,boss in ipairs(bosses) do
+    local function Row(i,y)
         local row=A.Acquire(list,"raidBoss",A.CreateJournalRow)
-        row:SetPoint("TOPLEFT",list,"TOPLEFT",2,-2-(i-1)*50)
+        row:SetPoint("TOPLEFT",list,"TOPLEFT",2,y)
         A.LayoutJournalRow(row,rowWidth,46,40)
+        if not row.allIcon then
+            row.allIcon=row:CreateTexture(nil,"ARTWORK")
+            row.allIcon:SetAllPoints(row.portrait)
+            A.Art(row.allIcon,"Tab-LootIcon-Selected",true)
+        end
+        row.allIcon:Hide()
+        A.PaintJournalRow(row,i==page.bossIndex)
+        row:SetScript("OnClick",function()
+            page.bossIndex=i
+            A.searchItem=nil
+            page.lootScroll:SetVerticalScroll(0)
+            A.RefreshRaids()
+        end)
+        return row
+    end
+    local allLoot=AllRaidLoot(raid,encounters)
+    do
+        local row=Row(0,-2)
+        row.portrait:Hide()
+        row.allIcon:Show()
+        row.number:SetText("")
+        row.label:SetText(L["All encounters"])
+        row.label:ClearAllPoints()
+        row.label:SetPoint("TOPLEFT",row,"TOPLEFT",50,-9)
+        row.label:SetPoint("RIGHT",row,"RIGHT",-40,0)
+        row.sub:SetText(L["Every boss"])
+        local count=#A.FilterLoot(allLoot)
+        row.right:SetText(count>0 and count or "")
+    end
+    for i,boss in ipairs(bosses) do
+        local row=Row(i,-2-i*50)
         local display=not boss.trash and A.BossDisplayID and A.BossDisplayID(boss)
         local portrait=display and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID,row.portrait,display)
         row.portrait:SetShown(portrait and true or false)
@@ -353,40 +416,33 @@ local function RenderBosses(page,raid)
         row.sub:SetText("")
         local count=#A.FilterLoot(RaidLoot(raid,boss))
         row.right:SetText(count>0 and count or "")
-        A.PaintJournalRow(row,i==page.bossIndex)
-        row:SetScript("OnClick",function()
-            page.bossIndex=i
-            page.lootScroll:SetVerticalScroll(0)
-            A.RefreshRaids()
-        end)
     end
-    list:SetHeight(math.max(1,4+#bosses*50))
+    list:SetHeight(math.max(1,4+(#bosses+1)*50))
 
-    local boss=bosses[page.bossIndex]
+    local index=page.bossIndex
+    local boss=index>0 and bosses[index] or nil
     local width=content:GetWidth()
     local y=-8
-    if boss then
-        local all=RaidLoot(raid,boss)
-        local filtersWidth=A.DrawLootFilters(content,all,function()
-            page.lootScroll:SetVerticalScroll(0)
-            A.RefreshRaids()
-        end)
-        local name=(encounters[page.bossIndex] or {}).name or boss.name
-        local heading=A.PoolText(content,"GameFontNormal",8,y,math.max(80,width-16-filtersWidth),name)
-        heading:SetTextColor(RaidColor(raid))
-        heading:SetWordWrap(false)
-        y=-54
-        local loot=A.FilterLoot(all)
-        if #loot>0 then
-            y=A.LootGrid(content,4,y,width-8,loot)
-        else
-            y=Paragraph(content,y,A.LootFiltersActive() and L["No items match these filters."] or L["No equipment listed."],"GameFontDisable")
-        end
-        local hidden=#all-#loot
-        if hidden>0 then
-            local note=A.PoolText(content,"GameFontDisableSmall",8,y-6,width-16,L["%d more hidden by the loot filters."]:format(hidden),"CENTER")
-            y=y-6-math.max(12,note:GetStringHeight())-4
-        end
+    local all=index==0 and allLoot or (boss and RaidLoot(raid,boss)) or {}
+    local filtersWidth=A.DrawLootFilters(content,all,function()
+        page.lootScroll:SetVerticalScroll(0)
+        A.RefreshRaids()
+    end)
+    local name=index==0 and L["All encounters"] or (encounters[index] or {}).name or (boss and boss.name) or ""
+    local heading=A.PoolText(content,"GameFontNormal",8,y,math.max(80,width-16-filtersWidth),name)
+    heading:SetTextColor(RaidColor(raid))
+    heading:SetWordWrap(false)
+    y=-54
+    local loot=A.FilterLoot(all)
+    if #loot>0 then
+        y=A.LootGrid(content,4,y,width-8,loot)
+    else
+        y=Paragraph(content,y,A.LootFiltersActive() and L["No items match these filters."] or L["No equipment listed."],"GameFontDisable")
+    end
+    local hidden=#all-#loot
+    if hidden>0 then
+        local note=A.PoolText(content,"GameFontDisableSmall",8,y-6,width-16,L["%d more hidden by the loot filters."]:format(hidden),"CENTER")
+        y=y-6-math.max(12,note:GetStringHeight())-4
     end
     content:SetHeight(math.max(1,-y+4))
 end

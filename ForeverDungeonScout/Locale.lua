@@ -1029,3 +1029,13 @@ for locale,t in pairs({
     frFR={["Click to see what it turns into."]="Cliquez pour voir ce qu’il devient.",["Loren Ravenlock (%s) turns it in with the quest %s (%s)."]="Loren Ravenlock (%s) l’échange avec la quête %s (%s).",["Mount Hyjal"]="Mont Hyjal",["Holy"]="Sacré",["Shadow"]="Ombre",["Restoration"]="Restauration",["Tank"]="Tank",["Feral"]="Combat farouche",["Balance"]="Équilibre",["Damage"]="Dégâts",["Retribution"]="Vindicte",["Enhancement"]="Amélioration",["Elemental"]="Élémentaire"},
     esES={["Click to see what it turns into."]="Haz clic para ver en qué se convierte.",["Loren Ravenlock (%s) turns it in with the quest %s (%s)."]="Loren Ravenlock (%s) lo cambia con la misión %s (%s).",["Mount Hyjal"]="Monte Hyjal",["Holy"]="Sagrado",["Shadow"]="Sombras",["Restoration"]="Restauración",["Tank"]="Tanque",["Feral"]="Combate feral",["Balance"]="Equilibrio",["Damage"]="Daño",["Retribution"]="Reprensión",["Enhancement"]="Mejora",["Elemental"]="Elemental"},
 }) do for k,v in pairs(t) do A.locales[locale][k]=v end end
+for locale,t in pairs({
+    deDE={["Search loot"]="Beute suchen"},
+    frFR={["Search loot"]="Chercher du butin"},
+    esES={["Search loot"]="Buscar botín"},
+}) do for k,v in pairs(t) do A.locales[locale][k]=v end end
+for locale,t in pairs({
+    deDE={["Tier set"]="Tier-Set",["Tier piece from %s"]="Tier-Teil aus %s"},
+    frFR={["Tier set"]="Ensemble de tier",["Tier piece from %s"]="Pièce de tier contre %s"},
+    esES={["Tier set"]="Conjunto de tier",["Tier piece from %s"]="Pieza de tier de %s"},
+}) do for k,v in pairs(t) do A.locales[locale][k]=v end end

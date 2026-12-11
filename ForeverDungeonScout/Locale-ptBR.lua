@@ -1,6 +1,9 @@
 local _, A = ...
 -- Brazilian Portuguese interface text. Keys are the English text; quest, item, boss and zone names come from the game client.
 A.locales.ptBR={
+    ["Tier set"]="Conjunto de tier",
+    ["Tier piece from %s"]="Peça de tier de %s",
+    ["Search loot"]="Buscar saque",
     ["Click to see what it turns into."]="Clique para ver no que ele se transforma.",
     ["Loren Ravenlock (%s) turns it in with the quest %s (%s)."]="Loren Ravenlock (%s) troca com a missão %s (%s).",
     ["Mount Hyjal"]="Monte Hyjal",

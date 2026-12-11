@@ -168,6 +168,32 @@ Compute=function(search,areas)
                 end
             end
         end
+        -- Tier set pieces: point at the token they come from, and the boss that drops it.
+        if A.TIER_SETS then
+            local slotWord={}
+            for word,slot in pairs(A.TIER_TOKEN_SLOTS) do slotWord[slot]=word end
+            for _,set in ipairs(A.TIER_SETS) do
+                for slot,piece in pairs(set.pieces) do
+                    local item={id=piece[1],name=piece[2],quality=4}
+                    if ItemHit(item,search) then
+                        local group
+                        for g,classes in pairs(A.TIER_TOKEN_GROUPS) do for _,c in ipairs(classes) do if c==set.cls then group=g end end end
+                        local tokenName="Corrupted "..slotWord[slot].." of the "..(group or "")
+                        local entry={kind="item",tier=true,item=item,name=ClientName(item) or item.name,tokenName=tokenName,cls=set.cls}
+                        for _,raid in ipairs(A.data.raids or {}) do
+                            for index,boss in ipairs(raid.bosses or {}) do
+                                for _,loot in ipairs(boss.loot or {}) do
+                                    if loot.name==tokenName and not entry.raid then
+                                        entry.raid,entry.boss,entry.bossIndex,entry.token=raid,boss,index,loot
+                                    end
+                                end
+                            end
+                        end
+                        Add(entry,tostring(piece[1]).."@tier")
+                    end
+                end
+            end
+        end
         for _,raid in ipairs(A.data.raids or {}) do
             local name=A.RaidName and A.RaidName(raid) or raid.name
             if Has(name,search) or Has(raid.name,search) then Add({kind="raid",raid=raid,name=name},raid.id) end
@@ -205,6 +231,7 @@ end
 local function Where(entry)
     if entry.area then return A.AreaName(entry.area) end
     if entry.raid and entry.kind=="item" then return A.RaidName(entry.raid) end
+    if entry.tier then return L["Tier set"] end
     if entry.faction then return L["Reputation"] end
     if entry.kind=="raid" then return L["Raids"] end
     if entry.kind=="stats" then return L["Stats"] end
@@ -234,6 +261,12 @@ local function Source(entry)
     end
     if entry.starts then
         local text=L["Starts the quest %s"]:format("|cffffd27a"..A.QuestName(entry.quest).."|r")
+        if entry.boss then text=text.." · "..L["drops from %s"]:format("|cffff8a3d"..BossLabel(entry.boss).."|r") end
+        return text
+    end
+    if entry.tier then
+        local token=entry.token and ClientName(entry.token) or entry.tokenName
+        local text=L["Tier piece from %s"]:format("|cffa335ee"..token.."|r")
         if entry.boss then text=text.." · "..L["drops from %s"]:format("|cffff8a3d"..BossLabel(entry.boss).."|r") end
         return text
     end
@@ -306,6 +339,7 @@ function A.OpenSearchResult(entry)
         A.OpenFaction(entry.faction)
         return
     end
+    if entry.tier and not entry.raid then return end
     if entry.raid then
         if f.section~="raids" then f:ShowSection("raids") end
         A.db.raidSelected=entry.raid.id
@@ -316,6 +350,12 @@ function A.OpenSearchResult(entry)
             f.raidsPage.viewRaid=entry.raid.id
             f.raidsPage.bossIndex=entry.bossIndex or 1
             A.raidView="bosses"
+            -- A tier piece: light up its token, and make sure no filter hides it.
+            local shown=entry.token or entry.item
+            A.searchItem=shown.id or shown.name
+            local visible=false
+            for _,item in ipairs(A.FilterLoot(A.RaidLoot(entry.raid,entry.boss or {}))) do if item==shown or item.id==shown.id then visible=true end end
+            if not visible then A.db.lootCategory=nil A.db.classLootOnly=nil A.db.lootRole=nil A.db.lootSub=nil end
         end
         A.RefreshRaids()
         return

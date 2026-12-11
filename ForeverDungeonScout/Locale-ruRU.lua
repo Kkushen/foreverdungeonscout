@@ -1,6 +1,9 @@
 local _, A = ...
 -- Russian interface text. Keys are the English text; quest, item, boss and zone names come from the game client.
 A.locales.ruRU={
+    ["Tier set"]="Комплект",
+    ["Tier piece from %s"]="Предмет комплекта за %s",
+    ["Search loot"]="Поиск добычи",
     ["Click to see what it turns into."]="Нажмите, чтобы увидеть, во что он превращается.",
     ["Loren Ravenlock (%s) turns it in with the quest %s (%s)."]="Лорен Рэйвенлок (%s) обменивает его по заданию %s (%s).",
     ["Mount Hyjal"]="Хиджал",

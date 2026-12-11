@@ -1,6 +1,9 @@
 local _, A = ...
 -- Italian interface text. Keys are the English text; quest, item, boss and zone names come from the game client.
 A.locales.itIT={
+    ["Tier set"]="Set tier",
+    ["Tier piece from %s"]="Pezzo tier da %s",
+    ["Search loot"]="Cerca bottino",
     ["Click to see what it turns into."]="Clicca per vedere in cosa si trasforma.",
     ["Loren Ravenlock (%s) turns it in with the quest %s (%s)."]="Loren Ravenlock (%s) lo scambia con la missione %s (%s).",
     ["Mount Hyjal"]="Monte Hyjal",
