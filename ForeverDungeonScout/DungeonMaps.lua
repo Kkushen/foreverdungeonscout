@@ -210,6 +210,7 @@ local PAINTED={
     ["new-8"]={{file="ShapersTerrace"}},
     -- Raids (area id "raid-<id>"): the map fills the top 1024x768 of the 1024 px picture.
     ["raid-barrow"]={{file="BarrowDeeps",width=1024,height=768}},
+    ["raid-hyjal"]={{file="HyjalSummit",width=1024,height=768}},
 }
 -- Boss spots on the painted maps ({floor, x%, y%}).
 local PAINTED_PINS={
@@ -241,6 +242,12 @@ local PAINTED_PINS={
     -- Barrow Deeps (first guesses on the new map, to be dragged into place): Chillhowl,
     -- Elder Tangleclaw, Khalith the Dreadspinner, Well of Sorrow, Amethrax.
     [259867]={1,48.6,66.0}, [259904]={1,76.0,20.3}, [259902]={1,18.2,52.1}, [259866]={1,26.0,83.3}, [259907]={1,48.2,23.1},
+    -- Hyjal Summit (best guesses along the route from the west, to be dragged into place). Bosses
+    -- without an npc id go by name.
+    [249790]={1,14.3,50.9}, [250076]={1,43.0,48.6}, [250081]={1,53.8,44.0}, [257638]={1,49.0,37.6},
+    [250070]={1,53.0,26.6}, [250075]={1,57.7,32.4}, [250077]={1,67.7,46.9}, [249787]={1,75.5,48.6},
+    [253861]={1,89.0,48.6}, [250074]={1,78.0,34.7}, [250082]={1,94.2,67.1}, ["Nythus the Dreambound"]={1,38.2,63.1},
+    [256466]={1,31.3,79.9},
 }
 
 -- Pins you placed yourself (Alt+drag on a pin, Alt+right-click for the next floor), saved for
@@ -302,12 +309,12 @@ local function OnQuestFor(itemID)
     end
     return false
 end
-local function PinKey(boss,painted) return tostring(boss.id)..(painted and "p" or "") end
+local function PinKey(boss,painted) return tostring(boss.id or boss.name)..(painted and "p" or "") end
 local function PinPos(boss,painted)
     local overrides=PinOverrides()
     local own=overrides and overrides[PinKey(boss,painted)]
     if type(own)=="table" and own[1] then return own end
-    return painted and PAINTED_PINS[boss.id] or boss.mapPos
+    return painted and PAINTED_PINS[boss.id or boss.name] or boss.mapPos
 end
 A.BossPinPos=PinPos
 
@@ -718,6 +725,7 @@ local ENTRANCES={
     ["lbrs"]={{1,23.4,35.1}},
     ["scholo"]={{2,50,50}}, -- placeholder, drag it into place
     -- Barrow Deeps (painted map, placed in game 11 Dec).
+    ["raid-hyjal"]={{1,2.0,57.9}},
     ["raid-barrow"]={{1,20.8,92.6,"Mount Hyjal"},{1,38.2,78.7,"Winterspring"},{1,97.0,42.8,"Blackmaw Hold"}},
 }
 A.DUNGEON_ENTRANCES=ENTRANCES
