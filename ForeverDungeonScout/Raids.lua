@@ -277,25 +277,61 @@ local function RenderGuide(page,raid)
     if raid.intro and raid.intro~="" then y=Paragraph(content,y,A.GuideText(raid.intro),"GameFontHighlight")-4 end
     for _,line in ipairs(raid.guide or {}) do y=Paragraph(content,y,"· "..A.RichText(A.RaidArea(raid),A.GuideText(line))) end
 
-    local encounters={}
-    for _,encounter in ipairs(A.RaidEncounters(raid,lock,achievement)) do if not encounter.trash then encounters[#encounters+1]=encounter end end
-    if #encounters>0 then
-        Heading(content,y,L["Encounters (%d)"]:format(#encounters))
+    -- Boss cards: portrait, name and wing; a click opens the boss's loot, the tooltip has the tactics.
+    local all=A.RaidEncounters(raid,lock,achievement)
+    local cards={}
+    for i,boss in ipairs(raid.bosses or {}) do
+        if not boss.trash then cards[#cards+1]={boss=boss,index=i,encounter=all[i] or {}} end
+    end
+    if #cards>0 then
+        Heading(content,y,L["Encounters (%d)"]:format(#cards))
         y=y-24
-        local columns=#encounters>6 and 2 or 1
-        local columnWidth=(width-24)/columns
-        local rows=math.ceil(#encounters/columns)
-        for i,encounter in ipairs(encounters) do
-            local column=math.floor((i-1)/rows)
-            local x=12+column*columnWidth
-            local rowY=y-((i-1)%rows)*18
-            if encounter.thisID then StatusIcon(content,x,rowY,"Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
-            elseif encounter.ever then StatusIcon(content,x,rowY,"Interface\\RaidFrame\\ReadyCheck-Ready") end
-            local color=encounter.thisID and A.C.gray or "|cfff1e9d2"
-            local name=A.PoolText(content,"GameFontHighlightSmall",x+18,rowY-1,columnWidth-24,color..i..".  "..encounter.name.."|r")
-            name:SetWordWrap(false)
+        local columns=width>=520 and 2 or 1
+        local gap=8
+        local cardWidth=math.floor((width-16-(columns-1)*gap)/columns)
+        local rows=math.ceil(#cards/columns)
+        for n,card in ipairs(cards) do
+            local column,line=(n-1)%columns,math.floor((n-1)/columns)
+            local row=A.Acquire(content,"raidGuideBoss",A.CreateJournalRow)
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT",content,"TOPLEFT",8+column*(cardWidth+gap),y-line*48)
+            A.LayoutJournalRow(row,cardWidth,44,30)
+            local boss,encounter=card.boss,card.encounter
+            local display=A.BossDisplayID and A.BossDisplayID(boss)
+            local portrait=display and SetPortraitTextureFromCreatureDisplayID and pcall(SetPortraitTextureFromCreatureDisplayID,row.portrait,display)
+            if not portrait and A.BossIcon and A.BossIcon(boss) then row.portrait:SetTexture(A.BossIcon(boss)) portrait=true end
+            row.portrait:SetShown(portrait and true or false)
+            row.portrait:SetDesaturated(encounter.thisID and true or false)
+            row.number:SetText(portrait and "" or card.index)
+            local name=encounter.name or boss.name
+            row.label:SetText((encounter.thisID and A.C.gray or "")..n..". "..name..(encounter.thisID and "|r" or ""))
+            row.sub:SetText(boss.wing and L[boss.wing] or "")
+            if not row.status then
+                row.status=row:CreateTexture(nil,"OVERLAY")
+                row.status:SetSize(14,14)
+                row.status:SetPoint("RIGHT",row,"RIGHT",-10,0)
+            end
+            if encounter.thisID then row.status:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8") row.status:Show()
+            elseif encounter.ever then row.status:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready") row.status:Show()
+            else row.status:Hide() end
+            row.right:SetText("")
+            A.PaintJournalRow(row,false)
+            row:SetScript("OnEnter",function(self)
+                self.hover:Show()
+                GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+                GameTooltip:SetText(name,RaidColor(raid))
+                if boss.wing then GameTooltip:AddLine(L[boss.wing],0.85,0.78,0.65) end
+                if boss.mechanic and boss.mechanic~="" then GameTooltip:AddLine(A.GuideText(boss.mechanic),1,1,1,true) end
+                GameTooltip:AddLine(L["Click for loot and notes."],1,0.82,0.25)
+                GameTooltip:Show()
+            end)
+            row:SetScript("OnLeave",function(self) self.hover:Hide() GameTooltip:Hide() end)
+            row:SetScript("OnClick",function()
+                A.raidView="bosses"
+                A.OpenRaidBoss(raid.id,card.index)
+            end)
         end
-        y=y-rows*18-4
+        y=y-rows*48-2
         y=Paragraph(content,y,A.C.gray..L["Skull: defeated this ID · Check: defeated before"].."|r")-4
     end
 
@@ -307,7 +343,6 @@ local function RenderGuide(page,raid)
     if #tactics>0 then
         Heading(content,y,L["Boss tactics"])
         y=y-24
-        local all=A.RaidEncounters(raid,lock,achievement)
         for _,entry in ipairs(tactics) do
             local name=(all[entry.index] or {}).name or entry.boss.name
             local label=A.PoolText(content,"GameFontNormal",12,y,width-24,name)
