@@ -238,9 +238,9 @@ local PAINTED_PINS={
     -- Shaper's Terrace
     [253201]={1,8.3,40.4}, [261812]={1,62.8,73.6}, [261813]={1,37.3,62.4}, [262127]={1,84.6,60.2}, [261974]={1,13.8,62.9},
     [262297]={1,10.7,14.0}, [262081]={1,42.6,70.2}, [272561]={1,51.0,30.0}, [261811]={1,64.5,38.7}, [261809]={1,73.4,59.0},
-    -- Barrow Deeps (first guesses, to be dragged into place): Chillhowl, Elder Tangleclaw,
-    -- Khalith the Dreadspinner, Well of Sorrow, Amethrax.
-    [259867]={1,36.0,51.0}, [259904]={1,81.0,76.5}, [259902]={1,16.5,31.0}, [259866]={1,47.0,22.0}, [259907]={1,77.5,50.0},
+    -- Barrow Deeps (placed in game, 11 Dec): Chillhowl, Elder Tangleclaw, Khalith the Dreadspinner,
+    -- Well of Sorrow, Amethrax.
+    [259867]={1,51.6,48.5}, [259904]={1,81.6,78.2}, [259902]={1,49.3,13.3}, [259866]={1,15.9,31.6}, [259907]={1,77.5,50.0},
 }
 
 -- Pins you placed yourself (Alt+drag on a pin, Alt+right-click for the next floor), saved for
@@ -268,6 +268,13 @@ local function PinOverrides()
     if not account.pinsBaked1911b then
         account.pinsBaked1911b=true
         account.pinOverrides["e:strat:2"]=nil -- Stratholme main gate, now in the guide
+    end
+    -- 1.12.9: the Barrow Deeps pins placed in game went into the guide.
+    if not account.pinsBakedBarrow then
+        account.pinsBakedBarrow=true
+        for _,key in ipairs({"259866p","259867p","259902p","259904p","e:raid-barrow:1","e:raid-barrow:2","e:raid-barrow:3"}) do
+            account.pinOverrides[key]=nil
+        end
     end
     return account.pinOverrides
 end
@@ -708,8 +715,8 @@ local ENTRANCES={
     ["strat"]={{2,67.7,86.3,"Service entrance"},{1,66.5,86.7,"Main gate"}}, -- placeholder, drag it into place
     ["lbrs"]={{1,23.4,35.1}},
     ["scholo"]={{2,50,50}}, -- placeholder, drag it into place
-    -- Barrow Deeps (painted map): first guesses, to be dragged into place.
-    ["raid-barrow"]={{1,64.5,98.0,"Mount Hyjal"},{1,7.0,21.0,"Winterspring"},{1,91.5,48.0,"Blackmaw Hold"}},
+    -- Barrow Deeps (painted map, placed in game 11 Dec).
+    ["raid-barrow"]={{1,6.0,19.4,"Mount Hyjal"},{1,21.4,60.0,"Winterspring"},{1,62.6,97.6,"Blackmaw Hold"}},
 }
 A.DUNGEON_ENTRANCES=ENTRANCES
 local PORTAL_ICON="Interface\\Icons\\Spell_Arcane_PortalUnderCity"

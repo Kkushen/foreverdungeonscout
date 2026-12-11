@@ -451,7 +451,7 @@ end
 local function RenderMap(page,raid)
     local map=page.map
     local area=A.RaidArea(raid)
-    if map.raidID~=raid.id then map.raidID=raid.id map.floor=1 end
+    if map.raidID~=raid.id then map.raidID=raid.id map.floor=1 map.zoom=1 end
     local floors=A.DungeonFloors(area)
     map.floor=math.max(1,math.min(map.floor,#floors))
     local floor=floors[map.floor]
@@ -459,7 +459,11 @@ local function RenderMap(page,raid)
     A.UpdateFloorBar(map.floorBar,area,floors,map.floor,map.canvas.onFloor)
     local floorName=floor and floor.label and #floors>1 and (" · "..A.GuideText(floor.label)) or ""
     map.label:SetText(floor and (A.RaidName(raid)..floorName) or "")
-    A.DrawDungeonFloor(map.canvas,area,floor,map.floor,{0,0,map:GetWidth(),map:GetHeight()},false)
+    local zoom=map.zoom or 1
+    local w,h=map:GetWidth()*zoom,map:GetHeight()*zoom
+    map.canvas:SetSize(math.max(1,w),math.max(1,h))
+    A.DrawDungeonFloor(map.canvas,area,floor,map.floor,{0,0,w,h},false)
+    if zoom<=1 and map.view then map.view:SetHorizontalScroll(0) map.view:SetVerticalScroll(0) end
 end
 
 local function LockLine(lock,remaining)
@@ -893,8 +897,57 @@ function A.CreateRaidPage(f)
     map:SetPoint("BOTTOMRIGHT",detail,"BOTTOMRIGHT",-8,6)
     map:Hide()
     map.floor=1
-    map.canvas=CreateFrame("Frame",nil,map)
-    map.canvas:SetAllPoints(map)
+    map.zoom=1
+    -- Like the dungeon map: the wheel zooms around the cursor, dragging moves the map,
+    -- right-click shows the whole map again.
+    local view=CreateFrame("ScrollFrame",nil,map)
+    view:SetAllPoints(map)
+    map.view=view
+    map.canvas=CreateFrame("Frame",nil,view)
+    map.canvas:SetSize(1,1)
+    view:SetScrollChild(map.canvas)
+    local function Clamp(value,range) return math.max(0,math.min(range or 0,value)) end
+    local function CursorInView()
+        local x,y=GetCursorPosition()
+        local scale=view:GetEffectiveScale()
+        return x/scale-(view:GetLeft() or 0),(view:GetTop() or 0)-y/scale
+    end
+    function map:SetZoom(zoom,cx,cy)
+        local old=self.zoom
+        zoom=math.max(1,math.min(6,zoom))
+        if math.abs(zoom-old)<0.01 then return end
+        cx=cx or view:GetWidth()/2
+        cy=cy or view:GetHeight()/2
+        local px,py=(view:GetHorizontalScroll()+cx)/old,(view:GetVerticalScroll()+cy)/old
+        self.zoom=zoom
+        A.RefreshRaids()
+        view:UpdateScrollChildRect()
+        view:SetHorizontalScroll(Clamp(px*zoom-cx,view:GetHorizontalScrollRange()))
+        view:SetVerticalScroll(Clamp(py*zoom-cy,view:GetVerticalScrollRange()))
+    end
+    view:EnableMouse(true)
+    view:EnableMouseWheel(true)
+    view:SetScript("OnMouseWheel",function(_,delta)
+        local cx,cy=CursorInView()
+        map:SetZoom(map.zoom*(delta>0 and 1.25 or 0.8),cx,cy)
+    end)
+    view:SetScript("OnMouseDown",function(self,button)
+        if button=="RightButton" then map:SetZoom(1) return end
+        if button~="LeftButton" or map.zoom<=1 then return end
+        local x,y=GetCursorPosition()
+        self.dragX,self.dragY=x,y
+        self.startH,self.startV=self:GetHorizontalScroll(),self:GetVerticalScroll()
+        self:SetScript("OnUpdate",function(v)
+            if not IsMouseButtonDown("LeftButton") then v:SetScript("OnUpdate",nil) return end
+            local nx,ny=GetCursorPosition()
+            local scale=v:GetEffectiveScale()
+            v:SetHorizontalScroll(Clamp(v.startH-(nx-v.dragX)/scale,v:GetHorizontalScrollRange()))
+            v:SetVerticalScroll(Clamp(v.startV+(ny-v.dragY)/scale,v:GetVerticalScrollRange()))
+        end)
+    end)
+    view:SetScript("OnMouseUp",function(self) self:SetScript("OnUpdate",nil) end)
+    view:SetScript("OnEnter",function(self) A.Tip(self,L["Map"],L["Mouse wheel zooms, drag to move, right-click shows the whole floor."]) end)
+    view:SetScript("OnLeave",A.HideTip)
     local top=CreateFrame("Frame",nil,map)
     top:SetAllPoints(map)
     top:SetFrameLevel(map.canvas:GetFrameLevel()+10)
@@ -905,7 +958,7 @@ function A.CreateRaidPage(f)
     map.floorBar=CreateFrame("Frame",nil,top)
     map.floorBar:SetPoint("TOPLEFT",map,"TOPLEFT",8,-6)
     map.floorBar:SetSize(1,22)
-    map.canvas.onFloor=function(floor) map.floor=floor A.RefreshRaids() end
+    map.canvas.onFloor=function(floor) map.floor=floor map.zoom=1 A.RefreshRaids() end
     map.empty=A.Text(top,"GameFontDisable",12,-14,500,L["No map is available for this raid yet."])
     map:SetScript("OnSizeChanged",function() if map:IsShown() then A.RefreshRaids() end end)
     page.map=map
