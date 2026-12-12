@@ -249,10 +249,10 @@ local PAINTED_PINS={
     -- then east along one line: Ancient of Decay (43, 44), Time-Lost Battalion (Vaelorian, 47, 44),
     -- Sylvestris Dusksong (52, 44), and Kathris south-east of them (54, 50.5). Gharalis and Nythus
     -- have no coordinates yet. Bosses without an npc id go by name.
-    [249787]={1,38.4,62.2}, [253861]={1,32.2,85.3}, [250074]={1,22.0,79.7}, [250082]={1,36.3,69.2}, [256466]={1,94.3,66.3},
-    [249790]={1,43.5,43.0}, [250070]={1,52.8,22.5}, [250075]={1,58.4,28.1},
-    [250076]={1,58.9,33.0}, [250081]={1,68.5,43.8}, [257638]={1,80.0,43.0}, [250077]={1,89.0,58.0},
-    ["Nythus the Dreambound"]={1,83.8,75.0},
+    [249787]={1,37.2,65.0}, [253861]={1,32.0,85.4}, [250074]={1,22.1,79.4}, [250082]={1,35.9,69.5}, [256466]={1,93.9,68.5},
+    [249790]={1,43.6,48.7}, [250070]={1,53.5,22.3}, [250075]={1,58.0,30.3},
+    [250076]={1,57.7,46.7}, [250081]={1,68.2,47.7}, [257638]={1,78.8,48.7}, [250077]={1,89.0,59.6},
+    ["Nythus the Dreambound"]={1,83.9,75.5},
 }
 
 -- Pins you placed yourself (Alt+drag on a pin, Alt+right-click for the next floor), saved for
@@ -291,6 +291,11 @@ local function PinOverrides()
         for key in pairs(account.pinOverrides) do
             if type(key)=="string" and (raid[key] or key:find("^e:raid%-")) then account.pinOverrides[key]=nil end
         end
+    end
+    -- 1.12.22: Bandalar placed in game (central plaza); a new Hyjal Summit map.
+    if not account.pinsBaked5 then
+        account.pinsBaked5=true
+        account.pinOverrides["249790p"]=nil
     end
     -- 1.12.21: the Hyjal pins placed in game on 12 Dec went into the guide.
     if not account.pinsBaked4 then
@@ -745,7 +750,7 @@ local ENTRANCES={
     ["lbrs"]={{1,23.4,35.1}},
     ["scholo"]={{2,50,50}}, -- placeholder, drag it into place
     -- Barrow Deeps (painted map, placed in game 11 Dec).
-    ["raid-hyjal"]={{1,3.6,55.6}},
+    ["raid-hyjal"]={{1,2.5,58.0}},
     ["raid-barrow"]={{1,20.8,92.6,"Mount Hyjal"},{1,57.0,80.9,"Winterspring"},{1,97.0,42.8,"Blackmaw Hold"}},
 }
 A.DUNGEON_ENTRANCES=ENTRANCES
