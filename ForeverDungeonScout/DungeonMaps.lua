@@ -210,7 +210,7 @@ local PAINTED={
     ["new-8"]={{file="ShapersTerrace"}},
     -- Raids (area id "raid-<id>"): the map fills the top 1024x768 of the 1024 px picture.
     ["raid-barrow"]={{file="BarrowDeeps",width=1024,height=768}},
-    ["raid-hyjal"]={{file="HyjalSummit",width=1024,height=768}},
+    ["raid-hyjal"]={{file="HyjalSummit",width=1024,height=660}},
 }
 -- Boss spots on the painted maps ({floor, x%, y%}).
 local PAINTED_PINS={
@@ -239,19 +239,20 @@ local PAINTED_PINS={
     -- Shaper's Terrace
     [253201]={1,8.3,40.4}, [261812]={1,62.8,73.6}, [261813]={1,37.3,62.4}, [262127]={1,84.6,60.2}, [261974]={1,13.8,62.9},
     [262297]={1,10.7,14.0}, [262081]={1,42.6,70.2}, [272561]={1,51.0,30.0}, [261811]={1,64.5,38.7}, [261809]={1,73.4,59.0},
-    -- Barrow Deeps (first guesses on the new map, to be dragged into place): Chillhowl,
-    -- Elder Tangleclaw, Khalith the Dreadspinner, Well of Sorrow, Amethrax.
-    [259867]={1,48.6,66.0}, [259904]={1,76.0,20.3}, [259902]={1,18.2,52.1}, [259866]={1,26.0,83.3}, [259907]={1,48.2,23.1},
-    -- Hyjal Summit (guesses from the wing layout, to be dragged into place): Bandalar in the west;
-    -- north wing (The Undergrove) Old Gloomlurker, Gharalis, Kathris; east wing (Verdant Labyrinth)
-    -- Ancient of Decay, Time-Lost Battalion, Sylvestris Dusksong; south wing (Southern Peaks, the snow)
-    -- Anara Chillwind, Elder Minderel, Tracker Stillwind; then the Rootspire past Bandalar: Council of
-    -- Thorns, Nythus, The Wild King. Bosses without an npc id go by name.
-    [249790]={1,14.3,50.9},
-    [250070]={1,53.0,26.6}, [250075]={1,57.7,32.4}, [250077]={1,49.0,37.6},
-    [250076]={1,56.4,46.3}, [250081]={1,75.5,48.6}, [257638]={1,94.2,67.1},
-    [249787]={1,38.2,63.1}, [253861]={1,32.0,76.4}, [250074]={1,21.7,83.3},
-    [250082]={1,10.4,57.0}, ["Nythus the Dreambound"]={1,18.0,45.0}, [256466]={1,8.0,45.0},
+    -- Barrow Deeps (Chillhowl, Elder Tangleclaw and Khalith placed in game 12 Dec; Well of Sorrow
+    -- and Amethrax still guesses).
+    [259867]={1,47.3,52.7}, [259904]={1,77.6,22.1}, [259902]={1,19.0,52.8}, [259866]={1,26.0,83.3}, [259907]={1,48.2,23.1},
+    -- Hyjal Summit, painted map of 12 Dec. Bandalar, Kathris, Council of Thorns and The Wild King
+    -- placed in game (moved over from the earlier map); the rest are guesses by wing: north
+    -- (The Undergrove) Old Gloomlurker, Gharalis; east (Verdant Labyrinth) Ancient of Decay,
+    -- Time-Lost Battalion, Sylvestris Dusksong; south (Southern Peaks, the snow) Anara Chillwind,
+    -- Elder Minderel, Tracker Stillwind; Nythus by the dark cave next to the amphitheater.
+    -- Bosses without an npc id go by name.
+    [249790]={1,16.3,40.7}, [250077]={1,69.1,41.2}, [250082]={1,30.1,82.4}, [256466]={1,93.8,65.0},
+    [250070]={1,52.5,18.9}, [250075]={1,58.6,24.3},
+    [250076]={1,54.4,36.7}, [250081]={1,76.2,41.7}, [257638]={1,90.3,41.7},
+    [249787]={1,39.1,59.6}, [253861]={1,35.9,69.5}, [250074]={1,22.0,74.0},
+    ["Nythus the Dreambound"]={1,83.2,74.5},
 }
 
 -- Pins you placed yourself (Alt+drag on a pin, Alt+right-click for the next floor), saved for
@@ -281,6 +282,16 @@ local function PinOverrides()
         account.pinOverrides["e:strat:2"]=nil -- Stratholme main gate, now in the guide
     end
     -- 1.12.9: the Barrow Deeps pins placed in game went into the guide.
+    -- 1.12.17: pins placed in game went into the guide, and Hyjal Summit has a new map.
+    if not account.pinsBaked3 then
+        account.pinsBaked3=true
+        local raid={["259867p"]=1,["259904p"]=1,["259902p"]=1,["259866p"]=1,["259907p"]=1,["249790p"]=1,["250077p"]=1,
+            ["250082p"]=1,["256466p"]=1,["250070p"]=1,["250075p"]=1,["250076p"]=1,["250081p"]=1,["257638p"]=1,["249787p"]=1,
+            ["253861p"]=1,["250074p"]=1,["Nythus the Dreamboundp"]=1}
+        for key in pairs(account.pinOverrides) do
+            if type(key)=="string" and (raid[key] or key:find("^e:raid%-")) then account.pinOverrides[key]=nil end
+        end
+    end
     -- 1.12.10: a new Barrow Deeps map; spots placed on the old one no longer fit.
     if not account.pinsBakedBarrow2 then
         account.pinsBakedBarrow=true
@@ -729,8 +740,8 @@ local ENTRANCES={
     ["lbrs"]={{1,23.4,35.1}},
     ["scholo"]={{2,50,50}}, -- placeholder, drag it into place
     -- Barrow Deeps (painted map, placed in game 11 Dec).
-    ["raid-hyjal"]={{1,2.0,57.9}},
-    ["raid-barrow"]={{1,20.8,92.6,"Mount Hyjal"},{1,38.2,78.7,"Winterspring"},{1,97.0,42.8,"Blackmaw Hold"}},
+    ["raid-hyjal"]={{1,4.5,55.6}},
+    ["raid-barrow"]={{1,20.8,92.6,"Mount Hyjal"},{1,57.0,80.9,"Winterspring"},{1,97.0,42.8,"Blackmaw Hold"}},
 }
 A.DUNGEON_ENTRANCES=ENTRANCES
 -- Entrances: the blue portal swirl from the client's map atlases (as on retail maps), else the
