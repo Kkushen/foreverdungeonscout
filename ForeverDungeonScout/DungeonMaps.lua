@@ -242,16 +242,16 @@ local PAINTED_PINS={
     -- Barrow Deeps (Chillhowl, Elder Tangleclaw and Khalith placed in game 12 Dec; Well of Sorrow
     -- and Amethrax still guesses).
     [259867]={1,47.3,52.7}, [259904]={1,77.6,22.1}, [259902]={1,19.0,52.8}, [259866]={1,26.0,83.3}, [259907]={1,48.2,23.1},
-    -- Hyjal Summit, painted map of 12 Dec. Bandalar, Kathris, Council of Thorns and The Wild King
-    -- placed in game (moved over from the earlier map); the rest are guesses by wing: north
-    -- (The Undergrove) Old Gloomlurker, Gharalis; east (Verdant Labyrinth) Ancient of Decay,
-    -- Time-Lost Battalion, Sylvestris Dusksong; south (Southern Peaks, the snow) Anara Chillwind,
-    -- Elder Minderel, Tracker Stillwind; Nythus by the dark cave next to the amphitheater.
-    -- Bosses without an npc id go by name.
-    [249790]={1,13.7,46.9}, [250077]={1,68.5,43.8}, [250082]={1,30.6,85.0}, [256466]={1,94.3,66.3},
-    [250070]={1,52.8,22.5}, [250075]={1,58.4,28.1},
-    [250076]={1,54.8,40.0}, [250081]={1,75.7,45.0}, [257638]={1,89.4,45.0},
-    [249787]={1,37.9,61.9}, [253861]={1,36.3,70.0}, [250074]={1,23.4,75.0},
+    -- Hyjal Summit, painted map of 12 Dec. Placed in game: Anara Chillwind, Elder Minderel, Tracker
+    -- Stillwind, Council of Thorns, The Wild King. The rest follow Wowhead's spawn coordinates in
+    -- Hyjal Summit (zone 16597), scaled from the three south bosses: Bandalar on the star-shaped
+    -- plaza in the middle (37.6, 43.7 on Wowhead), Old Gloomlurker north at the murky pond (41, 37),
+    -- then east along one line: Ancient of Decay (43, 44), Time-Lost Battalion (Vaelorian, 47, 44),
+    -- Sylvestris Dusksong (52, 44), and Kathris south-east of them (54, 50.5). Gharalis and Nythus
+    -- have no coordinates yet. Bosses without an npc id go by name.
+    [249787]={1,38.4,62.2}, [253861]={1,32.2,85.3}, [250074]={1,22.0,79.7}, [250082]={1,36.3,69.2}, [256466]={1,94.3,66.3},
+    [249790]={1,43.5,43.0}, [250070]={1,52.8,22.5}, [250075]={1,58.4,28.1},
+    [250076]={1,58.9,33.0}, [250081]={1,68.5,43.8}, [257638]={1,80.0,43.0}, [250077]={1,89.0,58.0},
     ["Nythus the Dreambound"]={1,83.8,75.0},
 }
 
@@ -291,6 +291,11 @@ local function PinOverrides()
         for key in pairs(account.pinOverrides) do
             if type(key)=="string" and (raid[key] or key:find("^e:raid%-")) then account.pinOverrides[key]=nil end
         end
+    end
+    -- 1.12.21: the Hyjal pins placed in game on 12 Dec went into the guide.
+    if not account.pinsBaked4 then
+        account.pinsBaked4=true
+        for _,key in ipairs({"249787p","253861p","250074p","250082p"}) do account.pinOverrides[key]=nil end
     end
     -- 1.12.10: a new Barrow Deeps map; spots placed on the old one no longer fit.
     if not account.pinsBakedBarrow2 then
