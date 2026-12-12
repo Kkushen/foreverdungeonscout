@@ -248,11 +248,11 @@ local PAINTED_PINS={
     -- Time-Lost Battalion, Sylvestris Dusksong; south (Southern Peaks, the snow) Anara Chillwind,
     -- Elder Minderel, Tracker Stillwind; Nythus by the dark cave next to the amphitheater.
     -- Bosses without an npc id go by name.
-    [249790]={1,16.3,40.7}, [250077]={1,69.1,41.2}, [250082]={1,30.1,82.4}, [256466]={1,93.8,65.0},
-    [250070]={1,52.5,18.9}, [250075]={1,58.6,24.3},
-    [250076]={1,54.4,36.7}, [250081]={1,76.2,41.7}, [257638]={1,90.3,41.7},
-    [249787]={1,39.1,59.6}, [253861]={1,35.9,69.5}, [250074]={1,22.0,74.0},
-    ["Nythus the Dreambound"]={1,83.2,74.5},
+    [249790]={1,13.7,46.9}, [250077]={1,68.5,43.8}, [250082]={1,30.6,85.0}, [256466]={1,94.3,66.3},
+    [250070]={1,52.8,22.5}, [250075]={1,58.4,28.1},
+    [250076]={1,54.8,40.0}, [250081]={1,75.7,45.0}, [257638]={1,89.4,45.0},
+    [249787]={1,37.9,61.9}, [253861]={1,36.3,70.0}, [250074]={1,23.4,75.0},
+    ["Nythus the Dreambound"]={1,83.8,75.0},
 }
 
 -- Pins you placed yourself (Alt+drag on a pin, Alt+right-click for the next floor), saved for
@@ -740,7 +740,7 @@ local ENTRANCES={
     ["lbrs"]={{1,23.4,35.1}},
     ["scholo"]={{2,50,50}}, -- placeholder, drag it into place
     -- Barrow Deeps (painted map, placed in game 11 Dec).
-    ["raid-hyjal"]={{1,4.5,55.6}},
+    ["raid-hyjal"]={{1,3.6,55.6}},
     ["raid-barrow"]={{1,20.8,92.6,"Mount Hyjal"},{1,57.0,80.9,"Winterspring"},{1,97.0,42.8,"Blackmaw Hold"}},
 }
 A.DUNGEON_ENTRANCES=ENTRANCES
