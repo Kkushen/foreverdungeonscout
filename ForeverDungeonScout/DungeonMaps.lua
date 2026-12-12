@@ -733,23 +733,34 @@ local ENTRANCES={
     ["raid-barrow"]={{1,20.8,92.6,"Mount Hyjal"},{1,38.2,78.7,"Winterspring"},{1,97.0,42.8,"Blackmaw Hold"}},
 }
 A.DUNGEON_ENTRANCES=ENTRANCES
-local PORTAL_ICON="Interface\\Icons\\Spell_Arcane_PortalUnderCity"
+-- Entrances: the blue portal swirl from the client's map atlases (as on retail maps), else the
+-- blue Darnassus portal spell icon in a blue ring.
+local PORTAL_ATLAS="MagePortalAlliance"
+local PORTAL_ICON="Interface\\Icons\\Spell_Arcane_PortalDarnassus"
+local PORTAL_COLOR={0.45,0.78,1}
 local function CreateEntrance(holder)
     local pin=CreateFrame("Button",nil,holder)
     pin.glow=pin:CreateTexture(nil,"BACKGROUND")
     pin.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
     pin.glow:SetBlendMode("ADD")
-    pin.glow:SetVertexColor(0.45,1,0.55,1)
+    pin.glow:SetVertexColor(PORTAL_COLOR[1],PORTAL_COLOR[2],PORTAL_COLOR[3],1)
+    pin.glow:Hide() -- the action-button border drew a square around the round portal; no glow
     pin.glow:SetPoint("CENTER",pin,"CENTER",0,0)
     pin.rim=pin:CreateTexture(nil,"ARTWORK",nil,1)
-    pin.rim:SetColorTexture(0.35,0.95,0.45,1)
+    pin.rim:SetColorTexture(0.3,0.6,1,1)
     pin.rim:SetAllPoints(pin)
     pin.icon=pin:CreateTexture(nil,"ARTWORK",nil,2)
-    pin.icon:SetTexture(PORTAL_ICON)
-    pin.icon:SetTexCoord(0.08,0.92,0.08,0.92)
-    pin.icon:SetPoint("TOPLEFT",pin,"TOPLEFT",2,-2)
-    pin.icon:SetPoint("BOTTOMRIGHT",pin,"BOTTOMRIGHT",-2,2)
-    if pin.CreateMaskTexture then
+    local atlas=A.SetAtlasOr(pin.icon,PORTAL_ATLAS,PORTAL_ICON)
+    if atlas then
+        -- The atlas is already a round swirl: no ring, no mask.
+        pin.rim:Hide()
+        pin.icon:SetAllPoints(pin)
+    else
+        pin.icon:SetTexCoord(0.08,0.92,0.08,0.92)
+        pin.icon:SetPoint("TOPLEFT",pin,"TOPLEFT",2,-2)
+        pin.icon:SetPoint("BOTTOMRIGHT",pin,"BOTTOMRIGHT",-2,2)
+    end
+    if pin.CreateMaskTexture and not atlas then
         for _,texture in ipairs({pin.rim,pin.icon}) do
             local mask=pin:CreateMaskTexture()
             mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE")
@@ -759,12 +770,12 @@ local function CreateEntrance(holder)
     end
     pin.label=pin:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
     pin.label:SetPoint("TOP",pin,"BOTTOM",0,-1)
-    pin.label:SetTextColor(0.55,1,0.6)
+    pin.label:SetTextColor(0.6,0.85,1)
     pin.label:SetShadowColor(0,0,0,1)
     pin.label:SetShadowOffset(1,-1)
     pin:SetScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-        GameTooltip:SetText(self.bossName or L["Entrance"],0.55,1,0.6)
+        GameTooltip:SetText(self.bossName or L["Entrance"],0.6,0.85,1)
         GameTooltip:AddLine(L["Alt+drag: move the pin · Alt+right-click: next floor"],0.5,0.5,0.5)
         GameTooltip:Show()
     end)
