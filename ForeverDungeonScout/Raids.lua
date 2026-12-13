@@ -240,6 +240,12 @@ local VIEWS={
     {key="bosses",label="Loot",icon="INV_Box_02",piece="Tab-LootIcon"},
 }
 
+-- Side tabs of the Raid crafting card: the recipes, and a guide to how it works.
+local CRAFT_VIEWS={
+    {key="recipes",label="Recipes",file="Interface\\Minimap\\Tracking\\Repair"},
+    {key="guide",label="Guide",icon="INV_Misc_Book_11",atlas="Dungeon",file="Interface\\GossipFrame\\PetitionGossipIcon"},
+}
+
 local function RenderQuests(page,raid)
     local content=page.content
     local area=A.RaidArea(raid)
@@ -800,15 +806,20 @@ function A.RefreshRaids()
             tab:SetShown(raid~=nil)
             tab:SetSelected(key==view)
         end
+        local craftView=A.raidCraftView or "recipes"
+        for key,tab in pairs(page.craftTabs) do
+            tab:SetShown(crafting)
+            tab:SetSelected(key==craftView)
+        end
         ApplyViewLayout(page,view)
         A.WipeChildren(page.content)
         A.WipeChildren(page.lootContent)
-        local key=(raid and raid.id or crafting and "crafting" or "ids")..":"..view
+        local key=(raid and raid.id or crafting and "crafting" or "ids")..":"..(crafting and craftView or view)
         if page.contentKey~=key then page.scroll:SetVerticalScroll(0) page.contentKey=key end
         PaintHeader(page,raid,lockouts,crafting)
         if crafting then
             page.crumb=L["Raid crafting"]
-            A.RenderRaidCrafting(page)
+            A.RenderRaidCrafting(page,craftView)
         elseif not raid then
             page.crumb=L["Your raid IDs"]
             RenderIDs(page)
@@ -1006,6 +1017,16 @@ function A.CreateRaidPage(f)
             A.RefreshRaids()
         end)
         page.tabs[info.key]=tab
+    end
+    page.craftTabs={}
+    for i,info in ipairs(CRAFT_VIEWS) do
+        local tab=A.CreateSideTab(f,detail,info,i)
+        tab:SetScript("OnClick",function()
+            A.raidCraftView=info.key
+            A.RefreshRaids()
+        end)
+        tab:Hide()
+        page.craftTabs[info.key]=tab
     end
 
     page.ApplyLayout=function()

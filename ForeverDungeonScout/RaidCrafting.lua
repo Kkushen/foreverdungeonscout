@@ -282,7 +282,16 @@ local function HowItWorks(content,y,width)
     return y-8
 end
 
-function A.RenderRaidCrafting(page)
+-- The Guide side tab of Raid crafting: how it all works.
+local function RenderCraftGuide(page)
+    local content=page.content
+    local width=math.max(560,content:GetWidth())
+    local y=HowItWorks(content,-8,width)
+    content:SetHeight(math.max(1,-y+8))
+end
+
+function A.RenderRaidCrafting(page,view)
+    if view=="guide" then return RenderCraftGuide(page) end
     local content=page.content
     local width=math.max(560,content:GetWidth())
     local list=Crafts()
@@ -331,7 +340,6 @@ function A.RenderRaidCrafting(page)
         x=x+32
     end
     y=y-40
-    y=HowItWorks(content,y,width)
     -- Tier sets, one heading per set; then the other crafts by profession.
     local shownAny=false
     local lastSet
@@ -394,6 +402,7 @@ for key,texts in pairs({
     ["Drops from Barrow Deeps trash."]={deDE="Droppt von Trash in Barrow Deeps.",frFR="Tombe sur les monstres de Barrow Deeps.",esES="Cae de los bichos de Barrow Deeps.",esMX="Cae de los bichos de Barrow Deeps.",itIT="Cade dai mob di Barrow Deeps.",ptBR="Cai dos bichos de Barrow Deeps.",ruRU="Падает с обычных врагов Barrow Deeps.",koKR="Barrow Deeps 일반 몹에게서 떨어집니다.",zhCN="Barrow Deeps小怪掉落。",zhTW="Barrow Deeps小怪掉落。"},
     ["Drops from Hyjal Summit trash."]={deDE="Droppt von Trash in Hyjal Summit.",frFR="Tombe sur les monstres de Hyjal Summit.",esES="Cae de los bichos de Hyjal Summit.",esMX="Cae de los bichos de Hyjal Summit.",itIT="Cade dai mob di Hyjal Summit.",ptBR="Cai dos bichos de Hyjal Summit.",ruRU="Падает с обычных врагов Hyjal Summit.",koKR="Hyjal Summit 일반 몹에게서 떨어집니다.",zhCN="Hyjal Summit小怪掉落。",zhTW="Hyjal Summit小怪掉落。"},
     ["Drops from Barrow Deeps and Hyjal Summit trash."]={deDE="Droppt von Trash in Barrow Deeps und Hyjal Summit.",frFR="Tombe sur les monstres de Barrow Deeps et de Hyjal Summit.",esES="Cae de los bichos de Barrow Deeps y Hyjal Summit.",esMX="Cae de los bichos de Barrow Deeps y Hyjal Summit.",itIT="Cade dai mob di Barrow Deeps e Hyjal Summit.",ptBR="Cai dos bichos de Barrow Deeps e Hyjal Summit.",ruRU="Падает с обычных врагов Barrow Deeps и Hyjal Summit.",koKR="Barrow Deeps와 Hyjal Summit 일반 몹에게서 떨어집니다.",zhCN="Barrow Deeps和Hyjal Summit小怪掉落。",zhTW="Barrow Deeps和Hyjal Summit小怪掉落。"},
+    ["Recipes"]={deDE="Rezepte",frFR="Recettes",esES="Recetas",esMX="Recetas",itIT="Ricette",ptBR="Receitas",ruRU="Рецепты",koKR="제조법",zhCN="配方",zhTW="配方"},
     ["No recipes for this filter."]={deDE="Keine Rezepte für diesen Filter.",frFR="Aucune recette pour ce filtre.",esES="No hay recetas para este filtro.",esMX="No hay recetas para este filtro.",itIT="Nessuna ricetta per questo filtro.",ptBR="Nenhuma receita para este filtro.",ruRU="Нет рецептов для этого фильтра.",koKR="이 필터에 맞는 도안이 없습니다.",zhCN="此筛选条件下没有配方。",zhTW="此篩選條件下沒有配方。"},
 }) do
     for locale,text in pairs(texts) do
