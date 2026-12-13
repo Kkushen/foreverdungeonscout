@@ -13,6 +13,9 @@ jobs:
       - name: Build zip
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
+          # WowUp's Hub reads <Addon>_Forever.toc to list an addon for WoW Forever. The addon
+          # itself keeps one TOC; the release zip gets an identical copy under that name.
+          cp ForeverDungeonScout/ForeverDungeonScout.toc ForeverDungeonScout/ForeverDungeonScout_Forever.toc
           zip -r "ForeverDungeonScout-${VERSION}.zip" ForeverDungeonScout -x '*.bak'
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
       - name: Publish release
