@@ -586,7 +586,9 @@ end
 -- Loading screens from the client's own tables (Map → LoadingScreens, build 1.60.1.70009).
 local RAID_ART={ony={file=131863,aspect=4/3},hyjal={file=7963779,aspect=16/9},
     -- Raid crafting card: the Blackrock Depths screen, forge fires and anvils.
-    crafting={file=131824,aspect=4/3}}
+    crafting={file=131824,aspect=4/3},
+    -- Legendary card: the Hyjal Summit screen (Taldramir comes from Nordrassil).
+    legendary={file=7963779,aspect=16/9}}
 
 local function MakeCard(parent,raid)
     local card=CreateFrame("Button",nil,parent)
@@ -637,6 +639,26 @@ local function MakeCraftingCard(parent)
         GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
         GameTooltip:SetText(L["Raid crafting"])
         GameTooltip:AddLine(L["Recipes that need Malleable Essence of Nature, the item each makes and its materials."],1,1,1,true)
+        GameTooltip:Show()
+    end)
+    return card
+end
+
+-- The "Legendary" card after Raid crafting: what is known about Taldramir.
+local function MakeLegendaryCard(parent)
+    local card=MakeCard(parent,{id="legendary",name="",zone=""})
+    card.raid=nil
+    card.label:SetTextColor(1,0.5,0)
+    card:SetScript("OnClick",function()
+        if A.frame.section~="raids" then A.frame:ShowSection("raids") end
+        A.raidMode="legendary"
+        A.frame.raidsPage.detailOpen=true
+        A.RefreshRaids()
+    end)
+    card:SetScript("OnEnter",function(self)
+        GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+        GameTooltip:SetText(L["Legendary"],1,0.5,0)
+        GameTooltip:AddLine(L["Everything known about Taldramir, the Whispering Wood, Forever's first legendary."],1,1,1,true)
         GameTooltip:Show()
     end)
     return card
@@ -695,11 +717,20 @@ PaintEntrances=function(page,raid)
     for i=#list+1,#page.entranceButtons do page.entranceButtons[i]:Hide() end
 end
 
-local function PaintHeader(page,raid,lockouts,crafting)
+local function PaintHeader(page,raid,lockouts,crafting,legendary)
     local header=page.header
-    local art=raid and RAID_ART[raid.id] or crafting and RAID_ART.crafting or A.DEFAULT_ART
+    local art=raid and RAID_ART[raid.id] or crafting and RAID_ART.crafting or legendary and RAID_ART.legendary or A.DEFAULT_ART
     A.CropArt(header.art,art.file,art.aspect,math.max(300,header:GetWidth()),66,0.42)
     header.art:SetAlpha(0.75)
+    if legendary then
+        page.title:SetText(L["Legendary"])
+        page.title:SetTextColor(1,0.5,0)
+        page.zone:SetText(A.LegendaryName and A.LegendaryName() or "")
+        page.badges:SetText(L["Healer staff · questline in the Spring 2027 update"])
+        page.status:SetText("")
+        PaintEntrances(page,nil)
+        return
+    end
     if crafting then
         page.title:SetText(L["Raid crafting"])
         page.title:SetTextColor(1,0.82,0)
@@ -760,6 +791,7 @@ function A.RefreshRaids()
     local lockouts=A.RaidLockouts()
     local ids=A.raidMode=="ids"
     local crafting=A.raidMode=="crafting"
+    local legendary=A.raidMode=="legendary"
     page.home:SetShown(not page.detailOpen)
     page.detail:SetShown(page.detailOpen==true)
     local holder=page.listChild
@@ -768,6 +800,7 @@ function A.RefreshRaids()
         holder.rows={}
         for i,raid in ipairs(raids) do holder.rows[i]=MakeCard(holder,raid) end
         holder.craftCard=holder.craftCard or MakeCraftingCard(holder)
+        holder.legendaryCard=holder.legendaryCard or MakeLegendaryCard(holder)
     end
     local width=math.max(A.CARD_WIDTH,page.listScroll:GetWidth())
     local columns=math.max(1,math.floor((width+A.CARD_GAP)/(A.CARD_WIDTH+A.CARD_GAP)))
@@ -790,18 +823,27 @@ function A.RefreshRaids()
         card.info:SetText(L["%d recipes"]:format(A.RaidCraftCount and A.RaidCraftCount() or 0))
         card.status:SetText("")
     end
-    holder:SetHeight(math.max(1,8+math.ceil((#raids+1)/columns)*(A.CARD_HEIGHT+A.CARD_GAP)))
+    do
+        local card,i=holder.legendaryCard,#raids+2
+        local column,line=(i-1)%columns,math.floor((i-1)/columns)
+        card:ClearAllPoints()
+        card:SetPoint("TOPLEFT",holder,"TOPLEFT",left+column*(A.CARD_WIDTH+A.CARD_GAP),-4-line*(A.CARD_HEIGHT+A.CARD_GAP))
+        card.label:SetText(L["Legendary"])
+        card.info:SetText("Taldramir")
+        card.status:SetText(A.C.gray..L["Spring 2027"].."|r")
+    end
+    holder:SetHeight(math.max(1,8+math.ceil((#raids+2)/columns)*(A.CARD_HEIGHT+A.CARD_GAP)))
     page.listScroll:UpdateScrollChildRect()
     page.idsButton:SetText(#lockouts>0 and (L["Your IDs"].." ("..#lockouts..")") or L["Your IDs"])
     if page.detailOpen then
-        local raid=not ids and not crafting and current or nil
+        local raid=not ids and not crafting and not legendary and current or nil
         -- A raid opens on its quests once it has any, otherwise on the guide.
         if raid and page.viewRaid~=raid.id then
             page.viewRaid=raid.id
             page.bossIndex=1
             A.raidView=#RaidQuests(raid)>0 and "quests" or "guide"
         end
-        local view=ids and "ids" or crafting and "crafting" or A.raidView or "guide"
+        local view=ids and "ids" or crafting and "crafting" or legendary and "legendary" or A.raidView or "guide"
         for key,tab in pairs(page.tabs) do
             tab:SetShown(raid~=nil)
             tab:SetSelected(key==view)
@@ -814,10 +856,13 @@ function A.RefreshRaids()
         ApplyViewLayout(page,view)
         A.WipeChildren(page.content)
         A.WipeChildren(page.lootContent)
-        local key=(raid and raid.id or crafting and "crafting" or "ids")..":"..(crafting and craftView or view)
+        local key=(raid and raid.id or crafting and "crafting" or legendary and "legendary" or "ids")..":"..(crafting and craftView or view)
         if page.contentKey~=key then page.scroll:SetVerticalScroll(0) page.contentKey=key end
-        PaintHeader(page,raid,lockouts,crafting)
-        if crafting then
+        PaintHeader(page,raid,lockouts,crafting,legendary)
+        if legendary then
+            page.crumb=L["Legendary"]
+            A.RenderRaidLegendary(page)
+        elseif crafting then
             page.crumb=L["Raid crafting"]
             A.RenderRaidCrafting(page,craftView)
         elseif not raid then
