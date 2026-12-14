@@ -13,16 +13,20 @@ jobs:
       - name: Build zip
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          # WowUp's Hub reads <Addon>_Forever.toc to list an addon for WoW Forever. The addon
-          # itself keeps one TOC; the release zip gets an identical copy under that name.
-          cp ForeverDungeonScout/ForeverDungeonScout.toc ForeverDungeonScout/ForeverDungeonScout_Forever.toc
           zip -r "ForeverDungeonScout-${VERSION}.zip" ForeverDungeonScout -x '*.bak'
+          # release.json (BigWigs packager format): the WowUp Hub reads it to know which game
+          # version the zip is for. Interface comes from the TOC (16001 = WoW Forever 1.60.1).
+          INTERFACE=$(grep -m1 '^## Interface:' ForeverDungeonScout/ForeverDungeonScout.toc | sed 's/[^0-9]//g')
+          printf '{"releases":[{"name":"Forever Dungeon Scout","version":"%s","filename":"ForeverDungeonScout-%s.zip","nolib":false,"metadata":[{"flavor":"forever","interface":%s}]}]}\n' "${VERSION}" "${VERSION}" "${INTERFACE}" > release.json
+          cat release.json
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           name: Forever Dungeon Scout ${{ env.VERSION }}
-          files: ForeverDungeonScout-${{ env.VERSION }}.zip
+          files: |
+            ForeverDungeonScout-${{ env.VERSION }}.zip
+            release.json
           generate_release_notes: true
   wago:
     # Wago Addons upload (project vNAWzgKo), with the WAGO_API_TOKEN repository secret.
