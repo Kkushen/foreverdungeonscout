@@ -154,11 +154,10 @@ local function HighEnough()
     return true
 end
 
--- Bosses that never drop a Real: Quartermaster Zigris, the console summons Cinder, Bolt,
--- Snowtalon and Vitrix in Shaper's Terrace, and the summoned Lord Valthalak and Lord Hel'nurath
+-- Bosses that never drop a Real: Quartermaster Zigris and the summoned Lord Valthalak and Lord Hel'nurath
 -- (9 looted Valthalak kills without one). In raids, any boss the guide marks as summoned is
 -- skipped as well, and so are rares.
-local NO_REAL={[261974]=true,[262081]=true,[262297]=true,[272561]=true,[9736]=true,[16042]=true,[14506]=true}
+local NO_REAL={[9736]=true,[16042]=true,[14506]=true}
 -- Reals per boss, once a day. Source: method.gg's per-boss list (Nov 2026), which matches your
 -- recorded runs: the last bosses give more (King Gordok, Wyrmthalak and Drakkisath 3, the
 -- Emperor and Baron Rivendare 2). Sunken Temple pairs (Morphaz & Hazzas, Jammal'an & Ogom,
@@ -174,7 +173,8 @@ local REAL_BOSSES={
     strat={[11058]=1,[10516]=1,[11143]=1,[10808]=1,[11032]=1,[10997]=1,[10811]=1,[10813]=1,[10435]=1,[10437]=1,[10438]=1,[10436]=1,[10439]=1,[10440]=2},
     st={[8580]=1,[8443]=1,[5710]=1,[5721]=1,[5719]=1,[5709]=1},
     ["new-7"]={[247195]=1,[247206]=1,[247209]=1,[247198]=1,[247207]=1,[247231]=1,[247234]=1},
-    ["new-8"]={[253201]=1,[261811]=1,[261813]=1,[261812]=1,[261809]=1,[262127]=1},
+    -- Cinder, Bolt, Snowtalon and Vitrix (the console raptors) give Reals since the 15 Dec 2026 hotfix.
+    ["new-8"]={[253201]=1,[261811]=1,[261813]=1,[261812]=1,[261809]=1,[262127]=1,[261974]=1,[262081]=1,[262297]=1,[272561]=1},
 }
 -- Lower and Upper Blackrock Spire are one instance: either list counts there.
 local SPIRE={}

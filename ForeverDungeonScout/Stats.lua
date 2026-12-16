@@ -613,12 +613,12 @@ local COIN_COPPER="|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t"
 local function Money(copper)
     copper=math.floor(tonumber(copper) or 0)
     local sign=copper<0 and "-" or ""
-    copper=math.abs(copper)
-    local g,s,c=math.floor(copper/10000),math.floor(copper/100)%100,copper%100
+    copper=math.floor((math.abs(copper)+50)/100)*100 -- gold and silver only: copper is noise
+    local g,s=math.floor(copper/10000),math.floor(copper/100)%100
     local parts={}
     if g>0 then parts[#parts+1]=(BreakUpLargeNumbers and BreakUpLargeNumbers(g) or g)..COIN_GOLD end
-    if s>0 then parts[#parts+1]=s..COIN_SILVER end
-    if c>0 or #parts==0 then parts[#parts+1]=c..COIN_COPPER end
+    if s>0 or #parts==0 then parts[#parts+1]=s..COIN_SILVER end
+    if copper==0 then sign="" end
     return sign..table.concat(parts," ")
 end
 A.StatsMoney=Money

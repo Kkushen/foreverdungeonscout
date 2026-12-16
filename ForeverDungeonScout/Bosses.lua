@@ -5,7 +5,6 @@ local L = A.L
 -- (boss, loot filters, class filter) above a three-column loot grid below.
 
 local FILTERS={
-    {"all",L["All loot"],"INV_Misc_Bag_10"},
     {"weapons",L["Weapons and held-in-off-hand items"],"INV_Sword_04"},
     {"armor",L["Armor, cloaks and shields"],"INV_Chest_Plate04"},
     {"accessories",L["Rings, necklaces, trinkets and relics"],"INV_Jewelry_Ring_01"},
@@ -114,6 +113,7 @@ end
 -- first row, the class tick and the picked category's item types on the second. Returns the
 -- width of the first row. Used by the dungeon boss pages and the raid Loot tab.
 function A.DrawLootFilters(detail,items,onChanged)
+    if A.db.lootCategory=="all" then A.db.lootCategory=nil end -- the old "All loot" button
     local function FilterButton(pool,size,x,y,icon,active,glow,tip,hint,onClick)
         local button=A.Acquire(detail,pool,CreateFilterButton)
         button:SetSize(size,size)
@@ -150,9 +150,9 @@ function A.DrawLootFilters(detail,items,onChanged)
     for i=#FILTERS,1,-1 do
         local entry=FILTERS[i]
         local category=entry[1]
-        local active=(A.db.lootCategory or "all")==category
-        FilterButton("filterButton",24,x,-2,entry[3],active,active and category~="all",entry[2],nil,
-            function() if A.db.lootCategory~=category then A.db.lootSub=nil end A.db.lootCategory=category onChanged() end)
+        local active=A.db.lootCategory==category
+        FilterButton("filterButton",24,x,-2,entry[3],active,active,entry[2],active and L["Click again to show everything."] or L["Click to show only these."],
+            function() A.db.lootSub=nil A.db.lootCategory=not active and category or nil onChanged() end)
         x=x+28
     end
     local filtersWidth=x
@@ -166,6 +166,7 @@ function A.DrawLootFilters(detail,items,onChanged)
         GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
         GameTooltip:SetText(L["Equipment for your class"])
         GameTooltip:AddLine(L["Includes armor and weapons your class can train to use. Does not rank upgrades or filter by your current level. Items with unknown equipment types are hidden."],1,1,1,true)
+        GameTooltip:AddLine(L["Gear whose stats only suit other classes (like Intellect and spell power for a Rogue) is hidden too."],1,1,1,true)
         GameTooltip:Show()
     end)
     check:SetScript("OnLeave",function() GameTooltip:Hide() end)

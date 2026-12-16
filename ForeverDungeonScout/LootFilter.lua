@@ -4,7 +4,7 @@ local armor={WARRIOR=4,PALADIN=4,HUNTER=3,ROGUE=2,PRIEST=1,SHAMAN=3,MAGE=1,WARLO
 local weapon={
     WARRIOR={0,1,2,3,4,5,6,7,8,10,13,15,16,18},
     PALADIN={0,1,4,5,6,7,8}, HUNTER={0,1,2,3,6,7,8,10,13,15,16,18},
-    ROGUE={2,3,4,7,13,15,16,18}, PRIEST={4,10,15,19},
+    ROGUE={0,2,3,4,7,13,15,16,18}, PRIEST={4,10,15,19},
     SHAMAN={0,1,4,5,10,13,15}, MAGE={7,10,15,19}, WARLOCK={7,10,15,19},
     DRUID={4,5,10,13,15},
 }
@@ -182,7 +182,7 @@ A.LOOT_ROLES={
 }
 local STAT_ROLES={
     {"STRENGTH","melee"},{"AGILITY","melee"},{"ATTACK_POWER","melee"},{"HIT_MELEE","melee"},{"CRIT_MELEE","melee"},
-    {"HIT_RANGED","melee"},{"CRIT_RANGED","melee"},
+    {"HIT_RANGED","melee"},{"CRIT_RANGED","melee"},{"EXPERTISE","melee"},
     {"INTELLECT","caster"},{"INTELLECT","healer"},{"SPIRIT","healer"},
     {"SPELL_DAMAGE","caster"},{"SPELL_POWER","caster"},{"SPELL_POWER","healer"},{"HIT_SPELL","caster"},{"CRIT_SPELL","caster"},
     {"HEALING","healer"},{"MANA_REGENERATION","healer"},{"POWER_REGEN0","healer"},
@@ -193,6 +193,11 @@ local TEXT_ROLES={
     {"healing done","healer"},{"damage done by %a+ spells","caster"},{"with spells","caster"},{"mana per 5","healer"},
     {"attack power","melee"},{"chance to hit by","melee"},{"critical strike by","melee"},
     {"defense","tank"},{"dodge","tank"},{"parry","tank"},{"block","tank"},
+}
+local PRIMARY_TEXT={
+    {"ITEM_MOD_INTELLECT_SHORT","caster"},{"ITEM_MOD_INTELLECT_SHORT","healer"},{"ITEM_MOD_SPIRIT_SHORT","healer"},
+    {"ITEM_MOD_AGILITY_SHORT","melee"},{"ITEM_MOD_STRENGTH_SHORT","melee"},
+    {"ITEM_MOD_SPELL_POWER_SHORT","caster"},{"ITEM_MOD_SPELL_POWER_SHORT","healer"},
 }
 local roleCache={}
 function A.ItemRoles(item)
@@ -206,26 +211,39 @@ function A.ItemRoles(item)
         A.pendingLootInfo[item.id]=true
         return nil
     end
-    local roles,any={},false
-    local function Add(role) roles[role]=true any=true end
+    local roles,any,seen={},false,false
+    local physical=false -- Strength, Agility or attack power: hit and crit alone don't make gear melee gear
+    local function Add(role,source)
+        roles[role]=true any=true
+        if role=="melee" and source and not source:find("HIT") and not source:find("CRIT") and not source:find("hit") and not source:find("critical") then physical=true end
+    end
     local getStats=C_Item and C_Item.GetItemStats or GetItemStats
     if getStats then
         local ok,stats=pcall(getStats,"item:"..item.id)
         if ok and type(stats)=="table" then
+            if next(stats) then seen=true end
             for key in pairs(stats) do
                 local k=tostring(key)
-                for _,rule in ipairs(STAT_ROLES) do if k:find(rule[1],1,true) then Add(rule[2]) end end
+                for _,rule in ipairs(STAT_ROLES) do if k:find(rule[1],1,true) then Add(rule[2],rule[1]) end end
             end
         end
     end
     if C_TooltipInfo and C_TooltipInfo.GetItemByID then
         local ok,tooltip=pcall(C_TooltipInfo.GetItemByID,item.id)
         if ok and tooltip and tooltip.lines then
+            if #tooltip.lines>=3 then seen=true end
             for i,line in ipairs(tooltip.lines) do
                 local text=i>1 and A.PlainText(line.leftText)
                 if text then
                     text=text:lower()
-                    for _,rule in ipairs(TEXT_ROLES) do if text:find(rule[1]) then Add(rule[2]) end end
+                    for _,rule in ipairs(TEXT_ROLES) do if text:find(rule[1]) then Add(rule[2],rule[1]) end end
+                    -- "+12 Intellect" lines, in the client's own language.
+                    if text:find("^%+%d") then
+                        for _,rule in ipairs(PRIMARY_TEXT) do
+                            local name=_G[rule[1]]
+                            if type(name)=="string" and name~="" and text:find(name:lower(),1,true) then Add(rule[2],rule[1]) end
+                        end
+                    end
                 end
             end
         end
@@ -238,8 +256,30 @@ function A.ItemRoles(item)
         if kind==4 and sub==4 then Add("tank") end
         if kind==2 and sub~=19 and sub~=10 then Add("melee") end
     end
-    roleCache[item.id]=roles
+    -- "+10 Intellect, spell damage, +2% hit": a caster piece, the hit is for spells too.
+    if roles.melee and not physical and (roles.caster or roles.healer) then roles.melee=nil end
+    -- Stats can lag behind the item's name: don't remember "no stats" until they've arrived.
+    if any or seen then roleCache[item.id]=roles else A.pendingLootInfo[item.id]=true end
     return roles
+end
+
+-- "<class> only" also drops gear whose stats only suit other classes: a rogue can wear an
+-- Intellect/spell power cloth robe, but never wants one. Items with no role stats (stamina,
+-- armour) stay, and so do items whose data hasn't arrived yet.
+local CLASS_ROLES={
+    ROGUE={melee=true}, HUNTER={melee=true}, WARRIOR={melee=true,tank=true},
+    MAGE={caster=true}, WARLOCK={caster=true}, PRIEST={caster=true,healer=true},
+    PALADIN={melee=true,tank=true,healer=true,caster=true}, SHAMAN={melee=true,caster=true,healer=true,tank=true},
+    DRUID={melee=true,caster=true,healer=true,tank=true},
+}
+function A.ClassWantsItem(item,class)
+    class=class or select(2,UnitClass("player"))
+    local wanted=CLASS_ROLES[class]
+    if not wanted or (A.TierTokenInfo and A.TierTokenInfo(item)) then return true end
+    local roles=A.ItemRoles(item)
+    if not roles or next(roles)==nil then return true end
+    for role in pairs(roles) do if wanted[role] then return true end end
+    return false
 end
 
 function A.LootFiltersActive()
@@ -254,11 +294,30 @@ function A.FilterLoot(items)
     local subType=category and category~="all" and A.db.lootSub or nil
     for _,item in ipairs(items or {}) do
         if (not A.db.lootCategory or A.db.lootCategory=="all" or A.LootCategory(item)==A.db.lootCategory)
-            and (not A.db.classLootOnly or A.ClassCanEquip(item))
+            and (not A.db.classLootOnly or (A.ClassCanEquip(item) and A.ClassWantsItem(item)))
             and (not subType or A.ItemSubType(item,category)==subType)
             and (not role or (A.ItemRoles(item) or {})[role]) then
             result[#result+1]=item
         end
     end
     return result
+end
+
+for key,texts in pairs({
+    ["Gear whose stats only suit other classes (like Intellect and spell power for a Rogue) is hidden too."]={
+        deDE="Ausrüstung, deren Werte nur anderen Klassen nützen (etwa Intelligenz und Zaubermacht für einen Schurken), wird ebenfalls ausgeblendet.",
+        frFR="L'équipement dont les caractéristiques ne servent qu'à d'autres classes (comme l'Intelligence et la puissance des sorts pour un voleur) est aussi masqué.",
+        esES="También se oculta el equipo cuyas estadísticas solo sirven a otras clases (como Intelecto y poder con hechizos para un pícaro).",
+        esMX="También se oculta el equipo cuyas estadísticas solo sirven a otras clases (como Intelecto y poder con hechizos para un pícaro).",
+        itIT="Viene nascosto anche l'equipaggiamento con statistiche utili solo ad altre classi (come Intelletto e potere magico per un ladro).",
+        ptBR="Também oculta equipamento cujos atributos só servem a outras classes (como Intelecto e poder mágico para um ladino).",
+        ruRU="Также скрываются вещи с характеристиками только для других классов (например, интеллект и сила заклинаний для разбойника).",
+        koKR="다른 직업에만 맞는 능력치의 장비(예: 도적에게 지능과 주문력)도 숨깁니다.",
+        zhCN="只适合其他职业属性的装备（例如盗贼的智力和法术强度）也会隐藏。",
+        zhTW="只適合其他職業屬性的裝備（例如盜賊的智力和法術能量）也會隱藏。"},
+}) do
+    for locale,text in pairs(texts) do
+        A.locales[locale]=A.locales[locale] or {}
+        A.locales[locale][key]=A.locales[locale][key] or text
+    end
 end

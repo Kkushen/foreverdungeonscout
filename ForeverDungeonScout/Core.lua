@@ -290,6 +290,14 @@ A.eventFrame:SetScript("OnEvent",function(_,event,itemID,detail)
                 A.frame.questChild.mode=nil
                 A.QueueRefresh()
             end
+            -- The Raids loot list filters too: redraw it once the late items have arrived.
+            if A.db and A.LootFiltersActive() and A.frame and A.frame:IsShown() and A.frame.section=="raids" and A.RefreshRaids and not A.raidLootRefreshQueued then
+                A.raidLootRefreshQueued=true
+                C_Timer.After(0.3,function()
+                    A.raidLootRefreshQueued=nil
+                    if A.frame and A.frame:IsShown() and A.frame.section=="raids" then A.RefreshRaids() end
+                end)
+            end
         end
     elseif A.db then
         if event=="QUEST_LOG_UPDATE" then

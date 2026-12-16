@@ -95,9 +95,10 @@ end
 
 function A.RaidEncounters(raid,lock,achievement)
     local bosses=raid.bosses or {}
-    -- The Trash entry (loot only) is not an encounter and has no criterion.
+    -- The Trash entry (loot only) is not an encounter and has no criterion; optional bosses
+    -- (Umbrinoth) are encounters outside the achievement.
     local count=0
-    for _,boss in ipairs(bosses) do if not boss.trash then count=count+1 end end
+    for _,boss in ipairs(bosses) do if not boss.trash and not boss.optional then count=count+1 end end
     local criteria=achievement and achievement.criteria or {}
     local offset=#criteria==count+1 and 1 or 0
     local killed={}
@@ -107,7 +108,7 @@ function A.RaidEncounters(raid,lock,achievement)
     for _,criterion in ipairs(criteria) do if criterion.name and criterion.name~="" then byName[Normal(criterion.name)]=criterion end end
     local list={}
     for i,boss in ipairs(bosses) do
-        local criterion=not boss.trash and (byName[Normal(boss.name)] or (#criteria>=count and criteria[i+offset])) or nil
+        local criterion=not boss.trash and (byName[Normal(boss.name)] or (not boss.optional and #criteria>=count and criteria[i+offset])) or nil
         local name=boss.trash and L["Trash"] or criterion and criterion.name~="" and criterion.name or boss.name
         list[i]={name=name,trash=boss.trash,ever=criterion and criterion.done or false,
             thisID=killed[Normal(name)] or killed[Normal(boss.name)] or false}

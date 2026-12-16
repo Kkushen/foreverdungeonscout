@@ -193,8 +193,20 @@ function A.QuestRow(parent,y,q,area)
     marker:SetTexture(expanded and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
     marker:SetSize(14,14)
     marker:SetPoint("TOPLEFT",row,"TOPLEFT",W-16,-14)
+    -- The row shows the quest's own rewards and, when the chain's best loot comes at the end
+    -- (a follow-up after the dungeon), that loot too: the end rewards always get a slot.
     local rowRewards=q.rewards or {}
-    if #rowRewards==0 and #follows>0 then rowRewards=follows[#follows].rewards or {} end
+    local finalRewards
+    for i=#follows,1,-1 do
+        if follows[i].rewards and #follows[i].rewards>0 then finalRewards=follows[i].rewards break end
+    end
+    if finalRewards then
+        local merged={}
+        local room=math.max(0,5-math.min(#finalRewards,5))
+        for i=1,math.min(#rowRewards,room) do merged[#merged+1]=rowRewards[i] end
+        for i=1,math.min(#finalRewards,5) do merged[#merged+1]=finalRewards[i] end
+        rowRewards=merged
+    end
     for i,item in ipairs(rowRewards) do
         if i<=5 then A.RewardIcon(row,W-233+(i-1)*31,-7,item,28) end
     end

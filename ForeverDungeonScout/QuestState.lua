@@ -56,6 +56,22 @@ A.QuestDone=CachedQuestState("done",A.QuestDone)
 A.QuestInLog=CachedQuestState("log",A.QuestInLog)
 A.QuestReady=CachedQuestState("ready",A.QuestReady)
 
+-- Quests that stand in for each other: doing either counts as the step. State Secrets takes
+-- the one Document Box to your faction's contact or to Rix Xizzix in Booty Bay (Alcaz Prison).
+A.QUEST_ALTS={[96376]={96379},[96377]={96379},[96379]={96376,96377}}
+local function WithAlts(check)
+    return function(id)
+        if check(id) then return true end
+        for _,alt in ipairs(id and A.QUEST_ALTS[id] or {}) do
+            if check(alt) then return true end
+        end
+        return false
+    end
+end
+A.QuestDone=WithAlts(A.QuestDone)
+A.QuestInLog=WithAlts(A.QuestInLog)
+A.QuestReady=WithAlts(A.QuestReady)
+
 function A.PrereqDone(step)
     -- A guide step has no quest behind it: it is done when the player ticked it.
     if step.manual then return step.guideKey~=nil and A.db~=nil and A.db.guideDone~=nil and A.db.guideDone[step.guideKey]==true end
