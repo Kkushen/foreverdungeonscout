@@ -13,6 +13,9 @@ jobs:
       - name: Build zip
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
+          # WowUp's Hub guide names <Addon>_Forever.toc as the file that marks a WoW Forever addon.
+          # The addon keeps one TOC; only the release zip gets an identical copy under that name.
+          cp ForeverDungeonScout/ForeverDungeonScout.toc ForeverDungeonScout/ForeverDungeonScout_Forever.toc
           zip -r "ForeverDungeonScout-${VERSION}.zip" ForeverDungeonScout -x '*.bak'
           # release.json (BigWigs packager format): the WowUp Hub reads it to know which game
           # version the zip is for. Interface comes from the TOC (16001 = WoW Forever 1.60.1).
