@@ -301,6 +301,25 @@ local function OpenInGuide(area,q)
     if A.frame.OpenAreaPage then A.frame:OpenAreaPage() else A.Refresh() end
 end
 
+-- The guide's Loot tab of a dungeon, on one boss (or the Trash entry).
+local function OpenBossLoot(area,boss)
+    if not (A.frame and area and boss) then return end
+    local index
+    for i,entry in ipairs(A.BossEntries and A.BossEntries(area) or area.bosses or {}) do
+        if entry==boss or (boss.id and tostring(entry.id)==tostring(boss.id)) then index=i break end
+    end
+    if A.frame.ShowSection then A.frame:ShowSection(A.SectionForArea(area)) end
+    A.selected=area.id
+    A.db.selected=area.id
+    A.view="bosses"
+    A.selectedBoss=index or 1
+    A.selectedBossKey=boss.id and tostring(boss.id) or nil
+    if not A.frame:IsShown() then A.frame:Show() end
+    if A.frame.questChild then A.frame.questChild.mode=nil end
+    if A.frame.detailScroll then A.frame.detailScroll:SetVerticalScroll(0) end
+    if A.frame.OpenAreaPage then A.frame:OpenAreaPage() else A.Refresh() end
+end
+
 local function CreateRow(parent)
     local row=CreateFrame("Button",nil,parent)
     row:SetWidth(WIDTH-20)
@@ -569,9 +588,14 @@ A.RefreshTracker=function()
                 GameTooltip:Show()
             end)
             b:SetScript("OnLeave",function() GameTooltip:Hide() end)
-            -- A click opens the guide's map on this boss, zoomed in a little.
+            -- A click opens the boss's loot in the guide; Shift-click its spot on the guide's map.
             b:SetScript("OnMouseUp",function(self,button)
-                if button=="LeftButton" and self.boss and not self.boss.trash and self.area and A.FocusBossOnMap then A.FocusBossOnMap(self.area,self.boss) end
+                if button~="LeftButton" or not (self.boss and self.area) then return end
+                if IsShiftKeyDown and IsShiftKeyDown() and not self.boss.trash then
+                    if A.FocusBossOnMap then A.FocusBossOnMap(self.area,self.boss) end
+                else
+                    OpenBossLoot(self.area,self.boss)
+                end
             end)
             t.bossRows[bosses]=b
         end
@@ -735,12 +759,15 @@ A.RefreshTracker=function()
             end
         end
     end
+    -- Inside the dungeon, a quest whose objectives are all done (ready to turn in, outside)
+    -- has nothing left to do here, so the run's tracker leaves it out.
+    local function Finished(id) return run~=nil and A.QuestReady(id) end
     local function HasQuests()
         for _,q in ipairs(area.quests or {}) do
             if A.Eligible(q) and not q.inlineOnly and not q.repeatable then
-                if not A.QuestDone(q.id) then return true end
+                if not A.QuestDone(q.id) and not Finished(q.id) then return true end
                 for _,follow in ipairs(q.followups or {}) do
-                    if A.Eligible(follow) and not follow.repeatable and A.FollowupRequired(follow,area) and not A.QuestDone(follow.id) then return true end
+                    if A.Eligible(follow) and not follow.repeatable and A.FollowupRequired(follow,area) and not A.QuestDone(follow.id) and not Finished(follow.id) then return true end
                 end
             end
         end
@@ -822,14 +849,14 @@ A.RefreshTracker=function()
                 local steps={}
                 for _,step in ipairs(A.AllPrereqs(q)) do if A.Eligible(step) and not A.PrereqDone(step) then table.insert(steps,step) end end
                 local key=area.id..":"..q.id
-                if not A.QuestDone(q.id) then
+                if not A.QuestDone(q.id) and not Finished(q.id) then
                     AddRow(q,false,key,#steps>0,false)
                     if A.trackerExpanded[key] then
                         for i,step in ipairs(steps) do AddRow(step,true,key..":"..i,false,true,q) end
                     end
                 end
                 for i,follow in ipairs(q.followups or {}) do
-                    if A.Eligible(follow) and not follow.repeatable and A.FollowupRequired(follow,area) and not A.QuestDone(follow.id) then AddRow(follow,false,key..":follow:"..i,false,true) end
+                    if A.Eligible(follow) and not follow.repeatable and A.FollowupRequired(follow,area) and not A.QuestDone(follow.id) and not Finished(follow.id) then AddRow(follow,false,key..":follow:"..i,false,true) end
                 end
             end
         end

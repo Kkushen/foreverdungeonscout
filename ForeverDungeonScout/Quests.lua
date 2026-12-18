@@ -77,7 +77,7 @@ function A.QuestAttention(q)
     local status=A.QuestStatus(q)
     if status=="Complete" then return 7 end
     if status=="In log" or status=="Follow-up in log" then return 5 end
-    if status:find("^Level") then return 3 end
+    if status:find("^Level") or status:find("^Rep ") then return 3 end
     if status:find("^Prereq") then return 1 end
     return 2
 end
@@ -103,6 +103,13 @@ local function QuestFacts(q,noGiver,noLevel)
     if q.manual then return "" end
     if not noGiver and q.giver and q.giver~="" then parts[#parts+1]=InlineIcon("QuestNormal","Interface\\GossipFrame\\AvailableQuestIcon",14).." |cffffffff"..A.GiverLine(q.giver).."|r" end
     if not noLevel and q.min and q.min>0 then parts[#parts+1]=LevelColor(q.min)..L["Lv. "]..q.min.."|r" end
+    -- Reputation the giver or turn-in needs: green once you have it, red until then.
+    if type(q.rep)=="table" and q.rep.faction then
+        local standing=A.FactionStanding and A.FactionStanding(q.rep.faction)
+        local name=standing and standing.name or (A.GuideText and A.GuideText(q.rep.name)) or q.rep.name or "?"
+        local label=A.StandingLabel and A.StandingLabel(q.rep.standing or 4) or ""
+        parts[#parts+1]=(A.RepNeeded(q) and "|cffff7777" or "|cff58c77b")..name..": "..label.."|r"
+    end
     local xp=q.baseXP
     if A.QuestInLog(q.id) and GetQuestLogRewardXP then
         local ok,live=pcall(GetQuestLogRewardXP,q.id)

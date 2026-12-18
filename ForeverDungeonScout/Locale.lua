@@ -70,6 +70,9 @@ function A.StatusText(status,compact)
     if step then return compact and L["Pre-quest"] or (L["Prereq"]..": "..L[step]) end
     local level=status:match("^Level (%d+)$")
     if level then return L["Level %s"]:format(level) end
+    -- "Rep 4": the giver needs that standing (A.RepNeeded), shown as "Needs Neutral".
+    local rep=status:match("^Rep (%d+)$")
+    if rep then return L["Needs %s"]:format(A.StandingLabel and A.StandingLabel(tonumber(rep)) or rep) end
     if compact then
         if status=="Follow-up in log" then return L["In log"] end
         if status=="Follow-up needed" then return L["Follow-up"] end
@@ -100,7 +103,7 @@ A.locales.deDE={
     ["Guide step"]="Hinweis", ["Done"]="Fertig", ["Loot here"]="Hier looten", ["Follow-up"]="Folgequest",
     ["Accept inside"]="Drinnen annehmen", ["Loot inside"]="Drinnen looten",
     ["Follow-up in log"]="Folgequest im Log", ["Follow-up needed"]="Folgequest offen",
-    ["Pre-quest"]="Vorquest", ["Prereq"]="Vorquest", ["Level %s"]="Stufe %s", ["lv. %s"]="St. %s",
+    ["Pre-quest"]="Vorquest", ["Prereq"]="Vorquest", ["Needs %s"]="Braucht %s", ["Level %s"]="Stufe %s", ["lv. %s"]="St. %s",
     ["Easy"]="Leicht", ["Medium"]="Mittel", ["Hard"]="Schwer", ["Effort: "]="Aufwand: ",
     -- Main window
     ["Options"]="Optionen", ["Prep"]="Vorb.", ["Map"]="Karte",

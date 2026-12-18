@@ -108,6 +108,17 @@ function A.PickupStatus(q)
     return q.drop and "Drop" or "Pick up"
 end
 
+-- A quest whose giver or turn-in only talks to you from a standing with a faction:
+-- q.rep={faction=<id>,standing=<reaction 1-8>,name=<English name>}. Returns q.rep while your
+-- standing is below it (or the faction is still unknown to you), else nil.
+function A.RepNeeded(q)
+    local need=q and q.rep
+    if type(need)~="table" or not need.faction then return nil end
+    local standing=A.FactionStanding and A.FactionStanding(need.faction)
+    if standing and standing.reaction>=(need.standing or 4) then return nil end
+    return need
+end
+
 function A.PrereqState(step)
     if step.manual then
         if A.PrereqDone(step) then return "Done",A.C.green end
@@ -117,6 +128,7 @@ function A.PrereqState(step)
     if step.itemID then return "Loot here",A.C.red end
     if A.QuestReady(step.id) then return "Turn in",A.C.green end
     if A.QuestInLog(step.id) then return "In log",A.C.gold end
+    if A.RepNeeded(step) then return "Rep "..(step.rep.standing or 4),A.C.red end
     return A.PickupStatus(step),A.C.red
 end
 
@@ -227,6 +239,7 @@ function A.QuestStatus(q)
     if q.min and UnitLevel("player") < q.min then return "Level " .. q.min, A.C.red end
     local step,_,_,state,color=A.PendingPrereq(q)
     if step then return "Prereq: "..state,color end
+    if A.RepNeeded(q) then return "Rep "..(q.rep.standing or 4),A.C.red end
     return A.PickupStatus(q), A.C.gray
 end
 
