@@ -61,6 +61,7 @@ local function NewRunNow()
         A.Say(L["A new run can only start inside a dungeon."])
     end
 end
+A.MeterNewRun=NewRunNow -- also /fds new and the "Start a new dungeon run" keybinding
 function A.ShowMeterMenu(owner)
     if MenuUtil and MenuUtil.CreateContextMenu then
         MenuUtil.CreateContextMenu(owner,function(_,root)

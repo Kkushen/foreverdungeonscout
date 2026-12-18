@@ -23,16 +23,15 @@ function A.ToggleGuide()
     -- Just entered a dungeon: open its page once; after that the guide stays where you leave it.
     local area=A.pendingInstanceArea
     A.pendingInstanceArea=nil
-    if area then
-        if A.frame.ShowSection and A.frame.section~="dungeons" then A.frame:ShowSection("dungeons") end
-        A.SelectArea(area)
-    else A.Refresh() end
+    if area then A.OpenInstanceArea(area) else A.Refresh() end
 end
 
 BINDING_HEADER_FIVEEVER="Forever Dungeon Scout"
 BINDING_NAME_FIVEEVER_TOGGLE_GUIDE="Toggle dungeon guide"
 BINDING_NAME_FIVEEVER_TOGGLE_TRACKER="Toggle quest tracker"
 BINDING_NAME_FIVEEVER_TRACKER_NAV="Navigate quest tracker (controller)"
+BINDING_NAME_FIVEEVER_NEW_RUN="Start a new dungeon run"
+function FiveeverGuideNewRun() if A.MeterNewRun then A.MeterNewRun() end end
 function FiveeverGuideTrackerNav() if A.GamepadTrackerMode then A.GamepadTrackerMode(not A.GamepadTrackerActive()) end end
 function FiveeverGuideToggle() A.ToggleGuide() end
 function FiveeverGuideToggleTracker()

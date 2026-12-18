@@ -151,6 +151,18 @@ function A.InitStats()
     db.names=db.names or {}
     db.encounters=db.encounters or {}
     db.nextId=db.nextId or 1
+    -- 1.12.44: Barrow Deeps and Hyjal Summit know their instance IDs now; runs saved under the
+    -- bare map key move to the raid, so the Stats page shows one entry per raid.
+    if not db.raidKeys1244 then
+        db.raidKeys1244=true
+        local move={["map:3052"]="raid:barrow",["map:2981"]="raid:hyjal"}
+        for _,run in pairs(db.runs) do if move[run.area] then run.area=move[run.area] end end
+        if db.current and move[db.current.area] then db.current.area=move[db.current.area] end
+        for _,entry in pairs(db.entries or {}) do if move[entry.area] then entry.area=move[entry.area] end end
+        for old,new in pairs(move) do
+            if db.names[old] then db.names[new]=db.names[new] or db.names[old] db.names[old]=nil end
+        end
+    end
     A.statsDB=db
     local _,class=UnitClass("player")
     local race=UnitRace and select(2,UnitRace("player"))
@@ -1407,25 +1419,33 @@ local function AnnounceReset(message)
     end
 end
 
-local function OnSystem(message)
-    message=Plain(message)
-    if type(message)~="string" then return end
-    AnnounceReset(message)
-    if not A.statsDB then return end
+-- The dungeon named in a reset message ("X has been reset.", or Forever's wrong "Cannot reset
+-- X. There are players still inside", which still resets it), or nil.
+local function ResetInstance(message)
     resetPattern=resetPattern or Pattern(INSTANCE_RESET_SUCCESS) or false
     resetFailedPattern=resetFailedPattern or Pattern(INSTANCE_RESET_FAILED) or false
-    -- "Cannot reset ... players still inside" still resets the instance in Forever.
-    local instance=(resetPattern and message:match(resetPattern)) or (resetFailedPattern and message:match(resetFailedPattern))
-    if not instance then return end
+    return (resetPattern and message:match(resetPattern)) or (resetFailedPattern and message:match(resetFailedPattern)) or nil
+end
+
+-- A reset of a dungeon: your current run of it ends at the exit and the next zone-in starts a
+-- fresh run; earlier runs of it from the last two hours are marked reset (instance limit).
+-- areaId (from a group member's FDS) matches without the name, which can be in another language.
+-- Returns the area of the run that matched, so it can be passed on to the group.
+local function ApplyReset(instance,areaId)
+    if not A.statsDB then return end
     local name=Norm(instance)
+    if not name and not areaId then return end
     local now=Now()
+    local found
     local function Same(run)
         if run.char~=A.charKey or run.resetAt then return false end
+        if areaId and areaId~="" and run.area==areaId then return true end
         local own=Norm(A.statsDB.names[run.area]) or Norm((A.StatsAreaName(run.area,run)))
-        return own==name
+        return name~=nil and own==name
     end
     local run=A.StatsCurrent()
     if run and Same(run) then
+        found=run.area
         run.reset=true
         run.resetAt=now
         if run.left then A.StatsFinishRun(run,run.left) end
@@ -1433,11 +1453,85 @@ local function OnSystem(message)
     local runs=A.statsDB.runs
     for i=#runs,math.max(1,#runs-20),-1 do
         local old=runs[i]
-        if old.stop and now-old.stop<2*3600 and Same(old) then old.resetAt=now end
+        if old.stop and now-old.stop<2*3600 and Same(old) then old.resetAt=now found=found or old.area end
     end
     for _,old in ipairs(A.statsDB.entries or {}) do
-        if old.stop and now-old.stop<2*3600 and Same(old) then old.resetAt=now end
+        if old.stop and now-old.stop<2*3600 and Same(old) then old.resetAt=now found=found or old.area end
     end
+    if found then A.StatsChanged() end
+    return found
+end
+
+-- Group sync: only the player who resets gets the reset message, so every FDS in the group
+-- tells the others with a hidden addon message ("R1:<area id><tab><dungeon name>"). Without
+-- it the others' runs only split later, at the first boss that dies a second time, and their
+-- meter's timer kept counting from the old instance.
+local SYNC_PREFIX="FDS"
+local syncReady
+local function SyncReady()
+    if syncReady==nil then
+        syncReady=false
+        local register=C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix or RegisterAddonMessagePrefix
+        if register then
+            local ok,result=pcall(register,SYNC_PREFIX)
+            -- Older clients return nothing; newer ones a result code where 0 is success.
+            syncReady=ok and (result==nil or result==true or result==0 or (Enum and Enum.RegisterAddonMessagePrefixResult and result==Enum.RegisterAddonMessagePrefixResult.Success)) or false
+        end
+    end
+    return syncReady
+end
+SyncReady()
+local function GroupChannel()
+    if not (IsInGroup and Plain(IsInGroup())) then return nil end
+    if IsInRaid and Plain(IsInRaid()) then return "RAID" end
+    return "PARTY"
+end
+local function SendReset(instance,areaId)
+    local channel=GroupChannel()
+    if not channel or not SyncReady() then return end
+    local send=C_ChatInfo and C_ChatInfo.SendAddonMessage or SendAddonMessage
+    if not send then return end
+    pcall(send,SYNC_PREFIX,"R1:"..(areaId or "").."\t"..tostring(instance or ""),channel)
+end
+-- Someone else in your group (not you, not a stranger).
+local function FromGroup(sender)
+    sender=Plain(sender)
+    if type(sender)~="string" or sender=="" then return false end
+    local short=Ambiguate and Ambiguate(sender,"none") or sender
+    local me=UnitName and Plain(UnitName("player"))
+    if short==me then return false end
+    if UnitInParty and Plain(UnitInParty(short)) then return true end
+    if UnitInRaid and Plain(UnitInRaid(short))~=nil then return true end
+    return false
+end
+local function OnAddonMessage(prefix,text,channel,sender)
+    if Plain(prefix)~=SYNC_PREFIX then return end
+    text=Plain(text)
+    if type(text)~="string" or not FromGroup(sender) then return end
+    local areaId,instance=text:match("^R1:([^\t]*)\t(.*)$")
+    if not areaId then return end
+    ApplyReset(instance~="" and instance or nil,areaId~="" and areaId or nil)
+end
+-- A leader with an older FDS still posts "FDS: X has been reset." in party chat.
+local fdsResetPattern
+local function OnGroupChat(message,sender)
+    message=Plain(message)
+    if type(message)~="string" then return end
+    local body=message:match("^FDS: (.+)$")
+    if not body or not FromGroup(sender) then return end
+    fdsResetPattern=fdsResetPattern or Pattern(L["%s has been reset. Anyone still inside has to leave and zone in again."]) or false
+    local instance=ResetInstance(body) or (fdsResetPattern and body:match(fdsResetPattern))
+    if instance then ApplyReset(instance) end
+end
+
+local function OnSystem(message)
+    message=Plain(message)
+    if type(message)~="string" then return end
+    AnnounceReset(message)
+    if not A.statsDB then return end
+    local instance=ResetInstance(message)
+    if not instance then return end
+    SendReset(instance,ApplyReset(instance))
 end
 
 local pickup,deleting
@@ -1667,7 +1761,8 @@ end
 
 local events=CreateFrame("Frame")
 A.__statsEvents=events
-local ALWAYS={"CHAT_MSG_LOOT","GUILD_ROSTER_UPDATE","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","PLAYER_XP_UPDATE","PLAYER_LEVEL_UP","PLAYER_MONEY","QUEST_TURNED_IN","CHAT_MSG_SYSTEM","GROUP_ROSTER_UPDATE","PLAYER_REGEN_ENABLED","DELETE_ITEM_CONFIRM"}
+local ALWAYS={"CHAT_MSG_LOOT","GUILD_ROSTER_UPDATE","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","PLAYER_XP_UPDATE","PLAYER_LEVEL_UP","PLAYER_MONEY","QUEST_TURNED_IN","CHAT_MSG_SYSTEM","GROUP_ROSTER_UPDATE","PLAYER_REGEN_ENABLED","DELETE_ITEM_CONFIRM",
+    "CHAT_MSG_ADDON","CHAT_MSG_PARTY","CHAT_MSG_PARTY_LEADER","CHAT_MSG_RAID","CHAT_MSG_RAID_LEADER"}
 local RUN={"ENCOUNTER_START","ENCOUNTER_END","BOSS_KILL","LOOT_OPENED","START_LOOT_ROLL","CHAT_MSG_COMBAT_XP_GAIN",
     "CHAT_MSG_COMBAT_FACTION_CHANGE","PLAYER_DEAD","LOOT_HISTORY_UPDATE_DROP","BAG_UPDATE_DELAYED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED",
     "PLAYER_TARGET_CHANGED","UPDATE_MOUSEOVER_UNIT"}
@@ -1708,6 +1803,8 @@ events:SetScript("OnEvent",function(_,event,a1,a2,a3,a4,a5)
     elseif event=="PLAYER_MONEY" then OnMoney()
     elseif event=="QUEST_TURNED_IN" then OnQuestTurnedIn(a1,a2,a3)
     elseif event=="CHAT_MSG_SYSTEM" then OnSystem(a1)
+    elseif event=="CHAT_MSG_ADDON" then OnAddonMessage(a1,a2,a3,a4)
+    elseif event=="CHAT_MSG_PARTY" or event=="CHAT_MSG_PARTY_LEADER" or event=="CHAT_MSG_RAID" or event=="CHAT_MSG_RAID_LEADER" then OnGroupChat(a1,a2)
     elseif event=="ENCOUNTER_START" then
         local id=Plain(a1)
         if type(id)=="number" then S.pulls[id]=Clock() end

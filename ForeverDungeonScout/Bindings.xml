@@ -8,4 +8,7 @@
     <Binding name="FIVEEVER_TRACKER_NAV">
         FiveeverGuideTrackerNav()
     </Binding>
+    <Binding name="FIVEEVER_NEW_RUN">
+        FiveeverGuideNewRun()
+    </Binding>
 </Bindings>

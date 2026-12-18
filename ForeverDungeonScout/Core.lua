@@ -118,6 +118,7 @@ SlashCmdList.FIVEEVERGUIDE=function(message)
     if not A.frame then return end
     local search=(message or ""):lower():gsub("^%s+",""):gsub("%s+$","")
     if search=="nav" then FiveeverGuideTrackerNav() return end
+    if search=="new" or search=="newrun" or search=="new run" then if A.MeterNewRun then A.MeterNewRun() end return end
     if search=="removed" then
         local list,trusted,confirmed=A.RemovedQuests()
         local names={}

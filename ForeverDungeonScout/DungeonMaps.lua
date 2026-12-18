@@ -541,6 +541,23 @@ end
 
 
 function A.OpenBossFromMap(area,bossIndex,bossID)
+    -- A raid's pin (world map inside the raid): the raid page's loot for that boss.
+    if area and area.kind=="raid" and area.raid then
+        local f=A.frame
+        if not f then return end
+        if not f:IsShown() then f:Show() end
+        if f.ShowSection and f.section~="raids" then f:ShowSection("raids") end
+        A.db.raidSelected=area.raid.id
+        A.raidMode="guide"
+        if f.raidsPage then
+            f.raidsPage.detailOpen=true
+            f.raidsPage.viewRaid=area.raid.id
+            f.raidsPage.bossIndex=bossIndex or 1
+        end
+        A.raidView="bosses"
+        if A.RefreshRaids then A.RefreshRaids() end
+        return
+    end
     if A.SelectArea then A.SelectArea(area) end
     A.selectedBoss=bossIndex
     A.selectedBossKey=bossID and tostring(bossID) or nil
@@ -1264,7 +1281,28 @@ local function AreaForInstance()
             if not best or (area.level and area.level[1] and area.level[1]<=level and area.level[1]>(best.level and best.level[1] or 0)) then best=area end
         end
     end
-    return best
+    if best then return best end
+    -- Raids: the raid as an area (its painted map and boss pins).
+    for _,raid in ipairs(A.data.raids or {}) do
+        if raid.mapId==instanceID and A.RaidArea then return A.RaidArea(raid) end
+    end
+end
+
+-- Opens the guide's page for the instance you are in: a dungeon's page, or a raid's Map tab.
+function A.OpenInstanceArea(area)
+    local f=A.frame
+    if not (f and area) then return end
+    if area.kind=="raid" and area.raid then
+        if f.ShowSection and f.section~="raids" then f:ShowSection("raids") end
+        A.db.raidSelected=area.raid.id
+        A.raidMode="guide"
+        if f.raidsPage then f.raidsPage.detailOpen=true f.raidsPage.viewRaid=area.raid.id end
+        A.raidView="map"
+        if A.RefreshRaids then A.RefreshRaids() end
+        return
+    end
+    if f.ShowSection and f.section~="dungeons" then f:ShowSection("dungeons") end
+    A.SelectArea(area)
 end
 
 A.AreaForInstance=AreaForInstance
@@ -1283,14 +1321,18 @@ do
         A.lastInstanceArea=area.id
         if A.frame and A.frame:IsShown() then
             A.pendingInstanceArea=nil
-            if A.selected~=area.id or A.frame.section~="dungeons" or not A.frame.pageOpen then
-                if A.frame.ShowSection and A.frame.section~="dungeons" then pcall(A.frame.ShowSection,A.frame,"dungeons") end
-                pcall(A.SelectArea,area)
+            if area.kind=="raid" then pcall(A.OpenInstanceArea,area)
+            elseif A.selected~=area.id or A.frame.section~="dungeons" or not A.frame.pageOpen then
+                pcall(A.OpenInstanceArea,area)
             end
         else
             A.pendingInstanceArea=area
-            A.selected=area.id
-            A.db.selected=area.id
+            if area.kind=="raid" then
+                A.db.raidSelected=area.raid.id
+            else
+                A.selected=area.id
+                A.db.selected=area.id
+            end
         end
     end)
 end
