@@ -153,6 +153,11 @@ function A.InitStats()
     db.nextId=db.nextId or 1
     -- 1.12.44: Barrow Deeps and Hyjal Summit know their instance IDs now; runs saved under the
     -- bare map key move to the raid, so the Stats page shows one entry per raid.
+    if not db.idLogs1246 then -- leftovers of the instance-ID splitting (off since 1.9.8)
+        db.idLogs1246=true
+        for _,run in pairs(db.runs) do run.idLog=nil end
+        if db.current then db.current.idLog=nil end
+    end
     if not db.raidKeys1244 then
         db.raidKeys1244=true
         local move={["map:3052"]="raid:barrow",["map:2981"]="raid:hyjal"}
@@ -791,6 +796,12 @@ local function StopHeartbeat()
     if heartbeat then heartbeat:Cancel() heartbeat=nil end
 end
 
+-- Tribute runs: the Gordok Tribute chest is the end of the run. Leaving after it and coming
+-- back in alive is a fresh instance, also when nobody in the group heard the reset message
+-- (it only goes to the player who resets).
+local TRIBUTE_CHEST="npc:179564"
+local function TributeOver(run) return run.left~=nil and not run.leftDead and KillFor(run,TRIBUTE_CHEST)~=nil end
+
 function A.StatsUpdateLocation()
     if not A.statsDB then return end
     local where,why=Where()
@@ -802,7 +813,7 @@ function A.StatsUpdateLocation()
     if run and not run.left and run.seen and now-run.seen>RESUME then A.StatsFinishRun(run,run.seen) run=nil end
     if where and Tracking() then
         S.inside=true
-        local sameInstance=run and run.map==where.map and not run.reset and not (run.left and A.RunFullClear(run))
+        local sameInstance=run and run.map==where.map and not run.reset and not (run.left and A.RunFullClear(run)) and not TributeOver(run)
         if sameInstance then
             if run.left then
                 local left,dead=run.left,run.leftDead
@@ -838,8 +849,12 @@ function A.StatsUpdateLocation()
             S.rested=ReadRested()
             S.money=ReadMoney()
         else
+            local before=run
+            local tribute=before and before.map==where.map and TributeOver(before)
+            if tribute then before.resetAt=before.resetAt or before.left end -- a new hourly instance
             if run then A.StatsFinishRun(run) end
             run=NewRun(where)
+            if tribute and before.trackerWing and before.area==run.area then run.trackerWing,run.trackerWingAt=before.trackerWing,0 end
             A.StatsZoneIn(where.map,now)
             local used,limit=A.StatsInstanceLimit()
             if used>=limit-1 and InstanceChat() then

@@ -23,33 +23,37 @@ local function MeterRun(area)
     local run=A.StatsCurrent and A.StatsCurrent()
     if run and area and run.area==area.id and not run.left and not run.stop then return run end
 end
--- Fold the game's quest tracker (and close an open quest log) once per run when the run
--- meter shows: done out of combat; in combat it waits until the fight is over.
-local collapsedFor={}
-local collapseWaiting=false
-local function CollapseQuestTracker()
-    if QuestLogFrame and QuestLogFrame:IsShown() and HideUIPanel then pcall(HideUIPanel,QuestLogFrame) end
+-- The game's quest tracker steps aside while the run meter shows. It is only made invisible
+-- and tiny, through plain frame methods: calling its own SetCollapsed (up to 1.12.45) ran
+-- Blizzard's tracker code in the addon's name, and the tracker then failed with "Auras cannot
+-- be accessed when secret" inside instances. Changes wait until combat is over.
+local rawScale=UIParent.SetScale -- the frame method itself; Edit Mode replaces the tracker's own
+local asideScale,asideWanted,asideWaiting
+local function ApplyAside()
     local tracker=ObjectiveTrackerFrame
-    if not tracker then return end
-    local collapsed=tracker.isCollapsed or (tracker.IsCollapsed and tracker:IsCollapsed())
-    if collapsed then return end
-    if tracker.SetCollapsed then pcall(tracker.SetCollapsed,tracker,true)
-    elseif tracker.Header and tracker.Header.MinimizeButton then pcall(tracker.Header.MinimizeButton.Click,tracker.Header.MinimizeButton) end
-end
-function A.CollapseQuestTrackerOnce(run)
-    local key=tostring(run.id or "")..":"..tostring(run.start or "")
-    if collapsedFor[key] then return end
-    collapsedFor[key]=true
+    if not tracker or not rawScale then return end
+    if (asideScale~=nil)==(asideWanted==true) then return end
     if InCombatLockdown and InCombatLockdown() then
-        if not collapseWaiting then
-            collapseWaiting=true
-            local wait=CreateFrame("Frame")
-            wait:RegisterEvent("PLAYER_REGEN_ENABLED")
-            wait:SetScript("OnEvent",function(self) self:UnregisterAllEvents() collapseWaiting=false CollapseQuestTracker() end)
+        if not asideWaiting then
+            asideWaiting=CreateFrame("Frame")
+            asideWaiting:SetScript("OnEvent",function(self) self:UnregisterAllEvents() ApplyAside() end)
         end
+        asideWaiting:RegisterEvent("PLAYER_REGEN_ENABLED")
         return
     end
-    CollapseQuestTracker()
+    if asideWanted then
+        asideScale=tracker:GetScale() or 1
+        tracker:SetAlpha(0)
+        rawScale(tracker,0.01)
+    else
+        rawScale(tracker,asideScale)
+        tracker:SetAlpha(1)
+        asideScale=nil
+    end
+end
+function A.QuestTrackerAside(aside)
+    asideWanted=aside and A.db.meterHidesQuests~=false or false
+    ApplyAside()
 end
 
 -- Right-click on the run meter: "New run" ends this run and starts a fresh one.
@@ -67,6 +71,10 @@ function A.ShowMeterMenu(owner)
         MenuUtil.CreateContextMenu(owner,function(_,root)
             root:CreateTitle(L["Run meter"])
             root:CreateButton(L["New run"],NewRunNow)
+            root:CreateCheckbox(L["Hide the game's quest tracker here"],function() return A.db.meterHidesQuests~=false end,function()
+                A.db.meterHidesQuests=A.db.meterHidesQuests==false
+                A.RefreshTracker()
+            end)
             root:CreateCheckbox(L["Items at Auction House prices"],function() return A.AuctionValues() end,function()
                 A.db.meterAuction=not A.AuctionValues()
                 A.UpdateTrackerMeter()
@@ -419,7 +427,7 @@ A.RefreshTracker=function()
     if not A.tracker or not A.db then return end
     local t=A.tracker
     local area=A.TrackerArea()
-    if not area or A.db.trackerHidden then t:Hide() return end
+    if not area or A.db.trackerHidden then t:Hide() A.QuestTrackerAside(false) return end
     PaintTracker()
     t.title:SetText(A.AreaName(area))
     local prepared,total,phase=A.DungeonProgress(area)
@@ -461,7 +469,7 @@ A.RefreshTracker=function()
     t.meter:SetShown(t.run~=nil)
     -- The meter just came up for a run inside the dungeon: fold the game's quest tracker away
     -- once, to make room for it (you can open it again; it stays as you leave it this run).
-    if t.run and not t.away and not t.run.standIn and insideArea and not A.trackerDemo and A.CollapseQuestTrackerOnce then A.CollapseQuestTrackerOnce(t.run) end
+    A.QuestTrackerAside(t.run~=nil and insideArea~=nil and not A.trackerDemo)
     -- Wing tabs under the time and gold, for dungeons run in parts.
     local tabs=0
     if wings and not A.db.trackerCollapsed and (not wing or t.showTabs) then
@@ -1258,6 +1266,7 @@ for key,texts in pairs({
     ["Start a new run?"]={deDE="Neuen Run starten?"},
     ["Run meter"]={deDE="Run-Anzeige"},
     ["Right-click: new run"]={deDE="Rechtsklick: neuer Run"},
+    ["Hide the game's quest tracker here"]={deDE="Questverfolgung des Spiels hier ausblenden"},
     ["Loot value"]={deDE="Wert der Beute"},
     ["at Auction House prices"]={deDE="zu Auktionshauspreisen"},
     ["as disenchant shards"]={deDE="als Entzauberungs-Splitter"},
