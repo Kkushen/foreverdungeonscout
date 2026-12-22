@@ -178,7 +178,9 @@ function A.TrackerWing(area,run)
     if killWing then return killWing,"kill" end
     local room=RoomWing(area)
     if room then run.trackerWingRoom=room.key end
-    local wing=run.trackerWingRoom and WingByKey(area,run.trackerWingRoom)
+    -- No named room yet: the door you came through, or the wing the reset put you back into.
+    local key=run.trackerWingRoom or A.StatsDoorWing(run) or run.wingHint
+    local wing=key and WingByKey(area,key)
     if wing then return wing,"room" end
 end
 local function PickWing(key)
@@ -215,6 +217,7 @@ local METER_OPTIONAL={
     [14324]=true,                                                    -- Cho'Rush fights beside King Gordok
 }
 local function Required(boss) return A.StatsRequiredBoss(boss) and not METER_OPTIONAL[boss.id] end
+A.WingRequired=Required
 -- Dire Maul North: King Gordok down with his guards alive is the tribute run.
 local GORDOK,GORDOK_GUARDS=11501,{14326,14322,14321,14323,14325}
 local GUARD={} for _,id in ipairs(GORDOK_GUARDS) do GUARD[id]=true end

@@ -544,10 +544,20 @@ local function CreateWingButton(parent)
     button:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=8,insets={left=2,right=2,top=2,bottom=2}})
     button.text=button:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
     button.text:SetPoint("CENTER")
-    button:SetHighlightTexture("Interface\\Buttons\\UI-Panel-Button-Highlight","ADD")
+    -- A soft gold light; the panel button's own highlight is red.
+    local glow=button:CreateTexture(nil,"HIGHLIGHT")
+    glow:SetColorTexture(1,0.82,0.3,0.14)
+    glow:SetPoint("TOPLEFT",button,"TOPLEFT",2,-2)
+    glow:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-2,2)
     return button
 end
 
+A.CreateWingButton=CreateWingButton
+function A.PaintWingButton(button,active)
+    button:SetBackdropColor(active and 0.35 or 0.08,active and 0.25 or 0.06,active and 0.05 or 0.04,0.9)
+    button:SetBackdropBorderColor(active and 1 or 0.45,active and 0.8 or 0.45,active and 0.25 or 0.45,1)
+    button.text:SetTextColor(active and 1 or 0.75,active and 0.82 or 0.75,active and 0 or 0.75)
+end
 local WING_BAR=26
 local function WingBar(holder,area,width)
     local wings=A.bossWings[area.id]

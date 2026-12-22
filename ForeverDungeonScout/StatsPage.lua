@@ -61,18 +61,22 @@ local function HourMoney(copper)
     return A.StatsMoney(math.floor(copper/size+0.5)*size)
 end
 
+-- The period is not remembered: the page always opens on the last 7 days (on everything when
+-- those are empty), so runs never seem to be gone. Whole hours keep the caches useful.
 local function Since()
-    local period=A.db.statsPeriod
+    local page=A.frame and A.frame.statsPage
+    local period=page and page.period
     local now=A.StatsNow()
     if period=="today" then
         local d=DateFn("*t",now)
         return now-((d.hour or 0)*3600+(d.min or 0)*60+(d.sec or 0))
-    elseif period=="reset" then
-        return A.StatsWeekStart()
+    elseif period=="week" then
+        return math.floor(now/3600)*3600-7*86400
     end
 end
+-- A dungeon's own page and the loot always count all time.
 local function Filter(area)
-    return {area=area,char=A.db.statsChar,since=Since()}
+    return {area=area,char=A.db.statsChar,since=not area and Since() or nil}
 end
 
 local function Confirm(text,onAccept)
@@ -83,6 +87,10 @@ local function Confirm(text,onAccept)
     }
     StaticPopup_Show("FDS_STATS_CONFIRM",text,nil,onAccept)
 end
+
+A.StatsConfirm=Confirm
+
+local function RunCount(n) return n==1 and L["1 run"] or L["%d runs"]:format(n) end
 
 local function CharInfo(key) return A.statsDB and A.statsDB.chars[key] or {} end
 local function ClassColor(class)
@@ -120,101 +128,6 @@ local function Heading(content,y,width,text,note)
         right:SetWordWrap(false)
     end
     return y-24
-end
-
--- Each tile gets a picture that fits what it counts, drawn at its own size on the right and
--- fading into the tile (never stretched), inside the same frame as the dungeon cards.
-local TILE_ICONS
-local function TileIcon(label)
-    if not TILE_ICONS then
-        local I="Interface\\Icons\\"
-        TILE_ICONS={
-            [L["Runs"]]=I.."Ability_Rogue_Sprint",[L["Avg. run time"]]=I.."INV_Misc_PocketWatch_01",
-            [L["Fastest clear"]]=I.."INV_Misc_PocketWatch_02",[L["Time inside"]]=I.."INV_Misc_PocketWatch_01",
-            [L["XP"]]=7808144,[L["XP per hour"]]=I.."Spell_Nature_TimeStop",
-            [L["Gold"]]=I.."INV_Misc_Coin_01",[L["Gold per hour"]]=I.."INV_Misc_Coin_02",
-            [L["Mobs killed"]]=I.."Ability_Warrior_Cleave",[L["Deaths"]]=I.."Ability_Rogue_FeignDeath",
-            [L["Items looted"]]=I.."INV_Misc_Bag_08",[L["Deleted items"]]=I.."INV_Misc_Bag_10",
-            [L["Used items"]]=I.."INV_Potion_51",[L["Bosses"]]=I.."INV_Misc_Bone_HumanSkull_01",
-            [L["Group"]]=I.."Ability_Warrior_BattleShout",
-        }
-    end
-    return TILE_ICONS[label]
-end
-
-local function Tile(content,x,y,width,label,value,tip,bar)
-    local tile=A.PoolFrame(content,"statsTile","Button",nil,function(b)
-        b.bg=b:CreateTexture(nil,"BACKGROUND")
-        b.bg:SetPoint("TOPLEFT",b,"TOPLEFT",3,-3)
-        b.bg:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-3,3)
-        b.art=b:CreateTexture(nil,"BACKGROUND",nil,1)
-        b.art:SetPoint("TOPRIGHT",b,"TOPRIGHT",-3,-3)
-        b.art:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-3,3)
-        b.art:SetWidth(64)
-        -- Transparent on the left, so the picture melts into the tile behind the label.
-        if not (b.art.SetGradient and CreateColor and pcall(b.art.SetGradient,b.art,"HORIZONTAL",CreateColor(1,1,1,0),CreateColor(1,1,1,0.75))) then b.art:SetAlpha(0.45) end
-        -- Label like the sub lines elsewhere, value like the level in the dungeon header.
-        b.label=A.Text(b,"GameFontHighlightSmall",8,-5,100,"")
-        b.label:SetTextColor(0.85,0.78,0.65)
-        b.label:SetWordWrap(false)
-        b.value=A.Text(b,"GameFontNormalLarge",8,-21,100,"")
-        b.value:SetFontObject("GameFontNormalLarge")
-        b.value:SetWordWrap(false)
-        b.segs={}
-        for i=1,5 do b.segs[i]=b:CreateTexture(nil,"ARTWORK") end
-        A.ButtonArt(b,"DungeonButton-Up",nil,"DungeonButton-Highlight")
-        local frame=b:GetNormalTexture()
-        if frame then frame:SetDrawLayer("BORDER") end
-    end)
-    tile:SetPoint("TOPLEFT",content,"TOPLEFT",x,y)
-    tile:SetSize(width,TILE_HEIGHT)
-    local total=0
-    for _,seg in ipairs(bar or {}) do total=total+seg[4] end
-    local sx=8
-    for i,texture in ipairs(tile.segs) do
-        local seg=bar and bar[i]
-        if seg and total>0 and seg[4]>0 then
-            local w=math.max(1,math.floor((width-16)*seg[4]/total+0.5))
-            texture:SetColorTexture(seg[1],seg[2],seg[3],0.9)
-            texture:ClearAllPoints()
-            texture:SetPoint("BOTTOMLEFT",tile,"BOTTOMLEFT",sx,4)
-            texture:SetSize(w,3)
-            texture:Show()
-            sx=sx+w
-        else
-            texture:Hide()
-        end
-    end
-    tile.bg:SetColorTexture(0.05,0.035,0.02,1)
-    local icon=TileIcon(label)
-    tile.art:SetShown(icon~=nil)
-    if icon then
-        tile.art:SetTexture(icon)
-        -- The middle band of the icon at its own scale (64 px wide, as tall as the tile).
-        local band=(TILE_HEIGHT-6)/64*0.86
-        tile.art:SetTexCoord(0.07,0.93,0.5-band/2,0.5+band/2)
-    end
-    tile.label:SetWidth(width-14)
-    tile.label:SetText(label)
-    tile.value:SetWidth(width-14)
-    tile.value:SetText(value)
-    if tip and #tip>0 then
-        tile:SetScript("OnEnter",function(self) Tip(self,label,tip) end)
-        tile:SetScript("OnLeave",HideTip)
-    end
-    return tile
-end
-
-local function TileGrid(content,y,width,tiles)
-    local gap=6
-    local tileW=math.floor((width-20-3*gap)/4)
-    local frames={}
-    for i,t in ipairs(tiles) do
-        local tip={}
-        for n=1,20 do local line=t[3] and t[3][n] if line then tip[#tip+1]=line end end
-        frames[i]=Tile(content,10+((i-1)%4)*(tileW+gap),y-math.floor((i-1)/4)*(TILE_HEIGHT+gap),tileW,t[1],t[2],tip,t[4])
-    end
-    return y-math.ceil(#tiles/4)*(TILE_HEIGHT+gap)-6,frames
 end
 
 local function ItemReward(id,link)
@@ -282,46 +195,10 @@ local function SortedItems(map,minQuality,links)
     return list
 end
 
-local function TableRow(content,kind,columns,y,width,index,selected)
-    local row=A.PoolFrame(content,kind,"Button",nil,function(b)
-        b.bg=b:CreateTexture(nil,"BACKGROUND")
-        b.bg:SetAllPoints(b)
-        b.icon=b:CreateTexture(nil,"ARTWORK")
-        b.icon:SetSize(14,14)
-        b.icon:SetPoint("TOPLEFT",b,"TOPLEFT",6,-4)
-        b.cells={}
-        for c=1,#columns do
-            b.cells[c]=A.Text(b,c==1 and "GameFontHighlight" or "GameFontHighlightSmall",columns[c][1],-4,columns[c][2],"",columns[c][3])
-            b.cells[c]:SetWordWrap(false)
-        end
-        b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight","ADD")
-    end)
-    row:SetPoint("TOPLEFT",content,"TOPLEFT",4,y)
-    row:SetSize(width-8,TABLE_ROW+2)
-    row.icon:Hide()
-    if selected then row.bg:SetColorTexture(0.75,0.55,0.16,0.34) else A.PaintTint(row.bg,"row",A.StripeAlpha(index,false)*2) end
-    for c=1,#columns do row.cells[c]:SetText("") row.cells[c]:SetTextColor(1,1,1) end
-    return row
-end
-
-local function TableHeader(content,y,columns,headers)
-    for i,col in ipairs(columns) do
-        local text=A.PoolText(content,"GameFontNormalSmall",col[1]+4,y,col[2],headers[i],col[3])
-        text:SetWordWrap(false)
-    end
-    return y-16
-end
-
 -- Column layouts were drawn for 560 px; the page is now full width.
 local CONTENT_WIDTH=A.FRAME_WIDTH-10-16-24
 -- Molten Core's loading screen (LoadingScreens 192).
 local STATS_ART=131851
-local function Widen(columns)
-    local k=(CONTENT_WIDTH-20)/560
-    for _,col in ipairs(columns) do col[1]=math.floor(col[1]*k) col[2]=math.floor(col[2]*k) end
-    return columns
-end
-
 local function QualityLine(quality,value)
     local rgb=A.qualityColors[quality+1] or A.qualityColors[2]
     return {("|cff%02x%02x%02x%s|r"):format(math.floor(rgb[1]*255),math.floor(rgb[2]*255),math.floor(rgb[3]*255),L[QUALITY_LABELS[quality]]),value}
@@ -437,92 +314,6 @@ local function LootSection(content,y,width,items,title,note)
 end
 
 
--- One card per dungeon, like the Dungeons tab: picture and name, then runs and average time,
--- XP and gold per hour, and when you last ran it. A click opens the dungeon.
-local AREA_CARD_HEIGHT=112
-local function CreateAreaCard(card)
-    card.art=card:CreateTexture(nil,"BACKGROUND")
-    card.art:SetPoint("TOPLEFT",card,"TOPLEFT",3,-3)
-    card.art:SetPoint("BOTTOMRIGHT",card,"BOTTOMRIGHT",-3,3)
-    -- Darker towards the bottom, so the numbers read on any picture.
-    card.shade=card:CreateTexture(nil,"BACKGROUND",nil,1)
-    card.shade:SetPoint("BOTTOMLEFT",card,"BOTTOMLEFT",3,3)
-    card.shade:SetPoint("BOTTOMRIGHT",card,"BOTTOMRIGHT",-3,3)
-    card.shade:SetHeight(60)
-    card.shade:SetColorTexture(1,1,1,1)
-    if not (card.shade.SetGradient and CreateColor and pcall(card.shade.SetGradient,card.shade,"VERTICAL",CreateColor(0,0,0,0.85),CreateColor(0,0,0,0))) then card.shade:SetColorTexture(0,0,0,0.5) end
-    A.ButtonArt(card,"DungeonButton-Up","DungeonButton-Down","DungeonButton-Highlight")
-    card.label=card:CreateFontString(nil,"OVERLAY",A.FontObject("QuestTitleFontBlackShadow","GameFontNormalLarge"))
-    card.label:SetPoint("TOP",card,"TOP",0,-10)
-    card.label:SetWidth(A.CARD_WIDTH-24)
-    card.label:SetJustifyH("CENTER")
-    if card.label.SetMaxLines then card.label:SetMaxLines(2) end
-    card.cells={}
-    for i=1,5 do
-        local cell=card:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-        cell:SetWordWrap(false)
-        card.cells[i]=cell
-    end
-    local c=card.cells
-    c[5]:SetPoint("BOTTOMLEFT",card,"BOTTOMLEFT",9,9)
-    c[5]:SetTextColor(0.75,0.7,0.6)
-    c[3]:SetPoint("BOTTOMLEFT",c[5],"TOPLEFT",0,3)
-    c[1]:SetPoint("BOTTOMLEFT",c[3],"TOPLEFT",0,3)
-    c[2]:SetPoint("BOTTOMRIGHT",card,"BOTTOMRIGHT",-9,9+2*15)
-    c[4]:SetPoint("BOTTOMRIGHT",card,"BOTTOMRIGHT",-9,9+15)
-    for _,i in ipairs({2,4}) do c[i]:SetJustifyH("RIGHT") end
-end
-
-local function AreaCards(page,content,y,width,s)
-    local list={}
-    for _,area in pairs(s.areas) do list[#list+1]=area end
-    if #list==0 then return y end
-    -- Most recently run dungeon first.
-    table.sort(list,function(a,b) if (a.last or 0)~=(b.last or 0) then return (a.last or 0)>(b.last or 0) end return a.key<b.key end)
-    y=Heading(content,y,width,L["Dungeons"])
-    local gap=A.CARD_GAP
-    local columns=math.max(1,math.floor((width+gap)/(A.CARD_WIDTH+gap)))
-    local left=math.floor((width-(columns*A.CARD_WIDTH+(columns-1)*gap))/2)
-    for i,area in ipairs(list) do
-        local card=A.PoolFrame(content,"statsAreaCard","Button",nil,CreateAreaCard)
-        card:SetSize(A.CARD_WIDTH,AREA_CARD_HEIGHT)
-        local column,line=(i-1)%columns,math.floor((i-1)/columns)
-        card:SetPoint("TOPLEFT",content,"TOPLEFT",left+column*(A.CARD_WIDTH+gap),y-2-line*(AREA_CARD_HEIGHT+gap))
-        local name,_,info=A.StatsAreaName(area.key,area.run)
-        if info then A.SetCardArt(card.art,info,A.CARD_WIDTH-6,AREA_CARD_HEIGHT-6)
-        else A.CropArt(card.art,A.DEFAULT_ART.file,A.DEFAULT_ART.aspect,A.CARD_WIDTH-6,AREA_CARD_HEIGHT-6,0.45) end
-        card.label:SetText(name)
-        local done=(area.doneRuns or 0)>0
-        local hours=area.time/3600
-        local c=card.cells
-        c[1]:SetText(L["%d runs"]:format(area.runs))
-        c[2]:SetText(A.StatsDuration(done and area.doneTime/area.doneRuns or area.time/math.max(1,area.runs)))
-        -- Without the rested bonus, like the XP per hour tile above.
-        c[3]:SetText(area.time>=60 and (A.StatsNumber((area.xp-(area.rested or 0))/hours).." "..L["XP/h"]) or "—")
-        c[4]:SetText(area.time>=60 and (HourMoney((area.money or 0)/hours)..L["/h"]) or "")
-        c[5]:SetText(L["Last"]..": "..Ago(area.last))
-        card:SetScript("OnClick",function()
-            page.selected=area.key
-            page.selectedRun=nil
-            A.db.statsTab=nil
-            page.scroll:SetVerticalScroll(0)
-            A.RefreshStats()
-        end)
-        card:SetScript("OnEnter",function(self)
-            GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-            GameTooltip:SetText(name)
-            GameTooltip:AddDoubleLine(L["Runs"],area.runs,1,0.82,0,1,1,1)
-            GameTooltip:AddDoubleLine(L["Avg. time"],c[2]:GetText(),1,0.82,0,1,1,1)
-            GameTooltip:AddDoubleLine(L["XP per hour"],c[3]:GetText(),1,0.82,0,1,1,1)
-            GameTooltip:AddDoubleLine(L["Gold per hour"],c[4]:GetText(),1,0.82,0,1,1,1)
-            GameTooltip:AddDoubleLine(L["Last run"],Ago(area.last),1,0.82,0,1,1,1)
-            GameTooltip:Show()
-        end)
-        card:SetScript("OnLeave",A.HideTip)
-    end
-    return y-2-math.ceil(#list/columns)*(AREA_CARD_HEIGHT+gap)-4
-end
-
 local function BossPortrait(content,boss,x,y,killed)
     if not (boss and A.BossDisplayID(boss) and SetPortraitTextureFromCreatureDisplayID) then return false end
     local portrait=A.PoolTexture(content,"ARTWORK")
@@ -584,13 +375,13 @@ end
 local function BossBlocks(content,y,width,s,key)
     local _,_,area=A.StatsAreaName(key)
     local cells,seen={}, {}
-    local killedCount=0
+    local killedCount,total=0,0
     local function Add(boss,data)
         local killed=data and data.kills>0
         if killed then killedCount=killedCount+1 end
         local name=boss and A.BossName(boss) or (data and data.name) or L["Unknown boss"]
         if boss and boss.rare then name=name.." |cff9fb4c9("..L["Rare"]..")|r" end
-        local meta=L["Not killed yet"]
+        local meta=""
         if killed then
             meta=L["%d kills"]:format(data.kills)
             if data.wipes>0 then meta=meta.." · "..L["%d wipes"]:format(data.wipes) end
@@ -600,172 +391,595 @@ local function BossBlocks(content,y,width,s,key)
     end
     for _,boss in ipairs(area and area.bosses or {}) do
         seen["npc:"..boss.id]=true
-        Add(boss,s.bosses["npc:"..boss.id])
+        total=total+1
+        -- Only bosses you met: this is about what they gave you, not a checklist.
+        local data=s.bosses["npc:"..boss.id]
+        if data and data.kills+data.wipes>0 then Add(boss,data) end
     end
     for bossKey,data in pairs(s.bosses) do
-        if not seen[bossKey] and data.kills+data.wipes>0 then Add(nil,data) end
+        if not seen[bossKey] and data.kills+data.wipes>0 then total=total+1 Add(nil,data) end
     end
     if #cells==0 then return y end
-    y=Heading(content,y,width,L["Bosses and their drops"],L["%d of %d killed"]:format(killedCount,#cells))
+    y=Heading(content,y,width,L["What the bosses gave you"],L["%d of %d killed"]:format(killedCount,total))
     return BossGrid(content,y,width,cells)
 end
 
-local SLOT_COLUMNS=Widen({{8,200,"LEFT"},{212,150,"LEFT"},{364,186,"RIGHT"}})
-local function InstanceLimit(content,y,width)
-    local used,limit,nextFree,slots=A.StatsInstanceLimit()
-    if used==0 then return y end
-    local note=used>=limit and ("|cffff7777"..L["Full · next instance at %s"]:format(nextFree and Clock(nextFree) or "?").."|r")
-        or ("|cff58c77b"..L["%d more now"]:format(limit-used).."|r")
-    y=Heading(content,y,width,L["Instances this hour"].."  "..used.."/"..limit,note)
-    local now=A.StatsNow()
-    for i,slot in ipairs(slots) do
-        local run=slot.run
-        local row=TableRow(content,"statsSlotRow",SLOT_COLUMNS,y,width,i)
-        local name,color=A.StatsAreaName(run.area,run)
-        -- The limit counts every character on the account: name the other characters.
-        row.cells[1]:SetText(run.char~=A.charKey and (name.."|cff9b9b9b · "..CharName(run.char).."|r") or name)
-        row.cells[1]:SetTextColor(1,1,1)
-        local inside=run==A.StatsCurrent() and not run.left
-        local exit=run.left or run.stop
-        row.cells[2]:SetText(Clock(run.start).." – "..(inside and L["inside"] or (exit and Clock(exit) or "?")))
-        -- Counts until one hour after the instance ended (the last time you left it).
-        local status=inside and L["still counting"] or slot.free and L["frees %s (in %s)"]:format(Clock(slot.free),A.StatsDuration(slot.free-now)) or ""
+-- The start page ------------------------------------------------------------------------
+-- Built around what people ask: how was my last run (header), which dungeon is worth it
+-- (Dungeons), when did I run what (Latest runs), did this item ever drop (Loot). A dungeon
+-- and a run are pages of their own, never more than two clicks away.
 
-        row.cells[3]:SetText(status or "")
-        -- A short visit has no run page of its own: it only counts toward the limit.
-        if run.entry then row:SetScript("OnClick",nil) else row:SetScript("OnClick",function()
-            local page=A.frame.statsPage
-            A.db.statsTab=nil
-            page.selected=run.area
-            page.selectedRun=run.id
-            page.scroll:SetVerticalScroll(0)
-            A.RefreshStats()
-        end) end
-        y=y-TABLE_ROW-4
-    end
-    return y-8
+-- "1 h 8 min", "10 min": easier to read at a glance than 1:08:15.
+local function Dur(seconds)
+    local minutes=math.floor((seconds or 0)/60+0.5)
+    if minutes>=60 then return L["%d h %d min"]:format(math.floor(minutes/60),minutes%60) end
+    return L["%d min"]:format(minutes)
+end
+-- Leveling characters (the one picked, else the one you play) see XP next to the gold.
+local function ShowXP()
+    local level=CharInfo(A.db.statsChar or A.charKey).level
+    if not A.db.statsChar and UnitLevel then level=UnitLevel("player") end
+    return type(level)=="number" and level<60
+end
+local function RunGold(s) return s.money-s.spent+(s.worth or s.vendor) end
+local function BossText(run)
+    local killed,total,all=A.StatsBossCount(run)
+    if total>0 then return (killed>=total and A.C.green or "")..killed.."/"..total..(killed>=total and "|r" or "") end
+    return tostring(all)
+end
+local function Go(page,area,runID)
+    page.selected=area
+    page.selectedRun=runID
+    page.scroll:SetVerticalScroll(0)
+    if page.search and page.search.ClearFocus then page.search:ClearFocus() end
+    A.RefreshStats()
 end
 
-local RUN_COLUMNS=Widen({{8,150,"LEFT"},{160,56,"RIGHT"},{232,150,"LEFT"},{384,52,"RIGHT"},{438,52,"RIGHT"},{492,68,"RIGHT"}})
--- A dungeon's runs as a table, newest first; a click opens the run.
--- Date always day.month (23.11.), the run's start – end, then its duration.
-local function RunsTable(page,content,y,width,runs,limit)
-    if #runs==0 then
-        local empty=A.PoolText(content,"GameFontHighlight",14,y-6,width-28,L["No runs recorded here yet. Enter a dungeon and the run is tracked by itself."])
-        return y-empty:GetStringHeight()-16
-    end
-    local one=page.selected~=nil
-    y=TableHeader(content,y,RUN_COLUMNS,{L["Time"],L["Duration"],L["Character"],L["Bosses"],L["XP"],L["Gold"]})
-    local cap=limit or page.listLimit or (one and 5 or 100)
-    for i=1,math.min(#runs,cap) do
-        local run=runs[i]
-        local row=TableRow(content,"statsRunRow6",RUN_COLUMNS,y,width,i,false)
-        local open=run==A.StatsCurrent()
-        local stop=open and run.left or run.stop
-        local span=DateFn("%d.%m. ",run.start)..Clock(run.start).." – "..(stop and Clock(stop) or "…")
-        row.cells[1]:SetText((open and A.C.green or "")..span..(open and "|r" or ""))
-        row.cells[2]:SetText(A.StatsDuration(A.RunSeconds(run)))
-        row.cells[3]:SetText(CharLabel(run.char,run.level))
-        local killed,total,all=A.RunBossCount(run)
-        row.cells[4]:SetText(total>0 and ((killed>=total and A.C.green or "")..killed.."/"..total..(killed>=total and "|r" or "")) or tostring(all))
-        local s=A.StatsRunSummary(run)
-        row.cells[5]:SetText(A.StatsNumber(s.xp+s.outsideQuestXP))
-        row.cells[6]:SetText(ShortMoney(s.money-s.spent+(s.worth or s.vendor)))
-        -- A run opens on the Dungeons tab, under its dungeon, so going back shows that dungeon.
-        row:SetScript("OnClick",function()
-            page.selected=page.selected or run.area
-            page.selectedRun=run.id
-            A.db.statsTab=nil
-            page.scroll:SetVerticalScroll(0)
-            A.RefreshStats()
-        end)
-        y=y-TABLE_ROW-4
-    end
-    if not limit and #runs>cap then
-        local more=A.PoolButton(content,L["Show more (%d)"]:format(#runs-cap),170,22)
-        more:SetPoint("TOPLEFT",content,"TOPLEFT",12,y-2)
-        more:SetScript("OnClick",function() page.listLimit=cap+(one and 10 or 100) A.RefreshStats() end)
-        y=y-30
-    end
-    return y-8
+-- One wing's name, "All" for a run through several, a dash when nothing was killed.
+local function WingText(run)
+    local wing,several=A.StatsRunWing(run)
+    return several and L["All"] or A.StatsWingLabel(run.area,wing) or "—"
 end
-
--- All dungeons: what is left this hour, the totals, and one card per dungeon.
--- One dungeon: its totals, its runs (newest first), then its bosses with their drops.
-local function OverviewView(page,content,y,width,runs,s)
-    local selected=page.selected
-    if not selected then y=InstanceLimit(content,y,width) end
-    local hours=s.time/3600
-    local tiles={
-        {L["Runs"],A.StatsNumber(s.runs),{{L["Full clears"],s.clears},{L["Time inside"],A.StatsDuration(s.time)},{L["Avg. run time"],A.StatsDuration(s.avgTime)}}},
-        selected and {L["Fastest clear"],s.fastest and A.StatsDuration(s.fastest) or "—",s.fastestRun and {{DateText(s.fastestRun.start),CharName(s.fastestRun.char)}} or nil}
-            or {L["Avg. run time"],A.StatsDuration(s.avgTime),{{L["Time inside"],A.StatsDuration(s.time)}}},
-        XPTile(s,true),
-        {L["XP per hour"],A.StatsNumber(s.xpHour),{L["Without rested bonus."],s.rested>0 and {L["With rested"],A.StatsNumber(s.xpHourAll)} or nil}},
-        GoldTile(s),
-        {L["Gold per hour"],HourMoney(hours>0.0167 and (s.money-s.spent+(s.worth or s.vendor))/hours or 0),nil},
-        MobsTile(s),
-        {L["Deaths"],A.StatsNumber(s.deaths),{{L["Wipes"],s.wipes},{L["Boss kills"],s.bossKills}}},
-    }
-    y=TileGrid(content,y,width,tiles)-6
-    if selected then
-        y=Heading(content,y,width,L["Runs"],L["%d runs"]:format(#runs))
-        y=RunsTable(page,content,y,width,runs)
-        y=BossBlocks(content,y,width,s,selected)
-    else
-        y=AreaCards(page,content,y,width,s)
-    end
-    -- Everything shown, or only runs older than 30 days (same character and dungeon filter).
-    local filter=Filter(selected)
-    -- Named after what it removes: a dungeon, a character, both, or everything.
-    local what
-    if filter.since then what=L["Delete these stats"]
-    elseif filter.area and filter.char then what=L["Delete stats for %s"]:format(CharName(filter.char).." · "..A.StatsAreaShort(filter.area))
-    elseif filter.area then what=L["Delete stats for %s"]:format(A.StatsAreaName(filter.area))
-    elseif filter.char then what=L["Delete stats for %s"]:format(CharName(filter.char))
-    else what=L["Delete all stats"] end
-    local reset=A.PoolButton(content,what,150,22)
-    local label=reset.GetFontString and reset:GetFontString()
-    reset:SetWidth(math.max(150,math.min(320,(label and label:GetStringWidth() or 120)+32)))
-    reset:SetPoint("TOPRIGHT",content,"TOPRIGHT",-12,y-4)
-    reset:SetScript("OnClick",function()
-        local count=#runs
-        Confirm(L["Delete the %d runs shown (%s)? This cannot be undone."]:format(count,selected and A.StatsAreaName(selected) or L["All dungeons"]),
-            function() A.StatsDeleteRuns(filter) A.RefreshStats() end)
+local LINE=26
+-- One table row: striped like the other lists, with a picture or bar where a table has one.
+-- cells: {x,width,text,align}
+local function Line(content,y,width,index,cells,onClick)
+    local row=A.PoolFrame(content,"statsLine","Button",nil,function(b)
+        b.bg=b:CreateTexture(nil,"BACKGROUND")
+        b.bg:SetAllPoints(b)
+        b.art=b:CreateTexture(nil,"BORDER")
+        b.track=b:CreateTexture(nil,"BORDER")
+        b.track:SetColorTexture(0,0,0,0.45)
+        b.bar=b:CreateTexture(nil,"ARTWORK")
+        b.bar:SetColorTexture(0.85,0.64,0.25,0.95)
+        b.cells={}
+        for c=1,7 do
+            b.cells[c]=A.Text(b,c==1 and "GameFontNormal" or "GameFontHighlightSmall",0,-6,60,"")
+            b.cells[c]:SetWordWrap(false)
+        end
+        b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight","ADD")
     end)
-    local old=A.PoolButton(content,L["Delete older than 30 days"],180,22)
-    old:SetPoint("RIGHT",reset,"LEFT",-8,0)
-    local cutoff=A.StatsNow()-30*86400
-    local older=0
-    for _,run in ipairs(A.StatsRuns({char=filter.char,area=filter.area})) do if (run.start or 0)<cutoff then older=older+1 end end
-    old:SetEnabled(older>0)
-    old:SetScript("OnClick",function()
-        local keepFilter={char=filter.char,area=filter.area,before=cutoff}
-        Confirm(L["Delete the %d runs older than 30 days? Newer runs stay. This cannot be undone."]:format(older),
-            function() A.StatsDeleteRuns(keepFilter) A.RefreshStats() end)
-    end)
-    return y-34
-end
-
-local function LootView(page,content,y,width,s)
-    local items=SortedItems(s.loot,0)
-    if #items==0 then
-        local empty=A.PoolText(content,"GameFontHighlight",14,y-6,width-28,L["No loot recorded here yet."])
-        return y-empty:GetStringHeight()-16
-    end
-    local tiles={GoldTile(s),ItemsTile(s),
-        {L["Deleted items"],A.StatsNumber(s.deleted),{{L["Vendor value"],A.StatsMoney(s.deletedValue)}}},
-        {L["Used items"],A.StatsNumber(s.used),{{L["Vendor value"],A.StatsMoney(s.usedValue)}}}}
-    y=TileGrid(content,y,width,tiles)-6
-    for quality=5,0,-1 do
-        local group={}
-        for _,item in ipairs(items) do if item.q==quality then group[#group+1]=item end end
-        if #group>0 then
-            local value=s.vendorQuality[quality] or 0
-            y=LootSection(content,y,width,group,L[QUALITY_LABELS[quality]],value>0 and L["Vendor value %s"]:format(A.StatsMoney(value)) or nil)
+    row:SetPoint("TOPLEFT",content,"TOPLEFT",4,y)
+    row:SetSize(width-8,LINE)
+    A.PaintTint(row.bg,"row",A.StripeAlpha(index,false)*2)
+    row.art:Hide() row.track:Hide() row.bar:Hide()
+    for c=1,7 do
+        local cell,text=cells[c],row.cells[c]
+        text:ClearAllPoints()
+        text:SetText("")
+        if cell then
+            text:SetPoint("TOPLEFT",row,"TOPLEFT",cell[1],-6)
+            text:SetWidth(cell[2])
+            text:SetJustifyH(cell[4] or "LEFT")
+            text:SetText(cell[3] or "")
         end
     end
-    return y
+    row:SetScript("OnClick",onClick)
+    row:EnableMouse(onClick~=nil)
+    return row
+end
+-- Column titles; with `sort` a click sorts by that column.
+local function Heads(content,y,columns,page)
+    for _,col in ipairs(columns) do
+        local head=A.PoolFrame(content,"statsHead","Button",nil,function(b)
+            b.text=b:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+            b.text:SetWordWrap(false)
+            b.arrow=b:CreateTexture(nil,"OVERLAY")
+            b.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+            b.arrow:SetSize(9,8)
+        end)
+        head:SetPoint("TOPLEFT",content,"TOPLEFT",col.x+4,y)
+        head:SetSize(col.w,18)
+        head.text:ClearAllPoints()
+        head.text:SetPoint(col.align=="RIGHT" and "RIGHT" or "LEFT",head,col.align=="RIGHT" and "RIGHT" or "LEFT",0,0)
+        head.text:SetText(col.label)
+        local active=page and page.sort==col.key
+        head.text:SetTextColor(active and 1 or 0.85,active and 0.82 or 0.78,active and 0 or 0.65)
+        head.arrow:SetShown(active and true or false)
+        head.arrow:ClearAllPoints()
+        head.arrow:SetPoint(col.align=="RIGHT" and "RIGHT" or "LEFT",head.text,col.align=="RIGHT" and "LEFT" or "RIGHT",col.align=="RIGHT" and -2 or 3,-1)
+        -- The arrow texture points down on its own: largest first.
+        if page and page.sortUp then head.arrow:SetTexCoord(0,0.5625,1,0) else head.arrow:SetTexCoord(0,0.5625,0,1) end
+        head:EnableMouse(page~=nil)
+        if page then
+            head:SetScript("OnClick",function()
+                if page.sort==col.key then page.sortUp=not page.sortUp or nil else page.sort,page.sortUp=col.key,col.key=="name" or nil end
+                A.RefreshStats()
+            end)
+            head:SetScript("OnEnter",function(self) self.text:SetTextColor(1,1,1) Tip(self,L["Click to sort"]) end)
+            head:SetScript("OnLeave",function(self)
+                HideTip()
+                self.text:SetTextColor(active and 1 or 0.85,active and 0.82 or 0.78,active and 0 or 0.65)
+            end)
+        end
+    end
+    return y-20
+end
+local function Empty(content,y,width,text)
+    local line=A.PoolText(content,"GameFontHighlight",14,y-8,width-28,text)
+    return y-line:GetStringHeight()-20
+end
+local function MoreButton(content,y,left,onClick)
+    local more=A.PoolButton(content,L["Show more (%d)"]:format(left),170,22)
+    more:SetPoint("TOPLEFT",content,"TOPLEFT",12,y-4)
+    more:SetScript("OnClick",onClick)
+    return y-32
+end
+local function Matches(text,query) return not query or (text or ""):lower():find(query,1,true)~=nil end
+
+local function DungeonsTab(page,content,y,width,s,query)
+    local list,best={},0
+    for _,area in pairs(s.areas) do
+        local hours=area.time/3600
+        local done=(area.doneRuns or 0)>0
+        local entry={key=area.key,run=area.run,name=(A.StatsAreaName(area.key,area.run)),runs=area.runs,last=area.last or 0,
+            time=done and area.doneTime/area.doneRuns or area.time/math.max(1,area.runs),
+            gold=area.time>=60 and (area.money or 0)/hours or 0,xp=area.time>=60 and (area.xp-(area.rested or 0))/hours or 0}
+        best=math.max(best,entry.gold)
+        if Matches(entry.name,query) then list[#list+1]=entry end
+    end
+    if #list==0 then return Empty(content,y,width,L["Nothing found here. Try another tab or \"All time\"."]) end
+    local key,up=page.sort or "runs",page.sortUp
+    table.sort(list,function(a,b)
+        if a[key]~=b[key] then if up then return a[key]<b[key] end return a[key]>b[key] end
+        if a.last~=b.last then return a.last>b.last end
+        return a.key<b.key
+    end)
+    local xp=ShowXP()
+    local w=width-8
+    local columns=xp and {
+        {key="name",label=L["Dungeon"],x=58,w=w*0.27},{key="runs",label=L["Runs"],x=w*0.36,w=w*0.07,align="RIGHT"},
+        {key="time",label=L["Average run"],x=w*0.44,w=w*0.14,align="RIGHT"},{key="xp",label=L["XP per hour"],x=w*0.59,w=w*0.13,align="RIGHT"},
+        {key="gold",label=L["Gold per hour"],x=w*0.73,w=w*0.13,align="RIGHT"},{key="last",label=L["Last"],x=w*0.87,w=w*0.12,align="RIGHT"}}
+      or {
+        {key="name",label=L["Dungeon"],x=58,w=w*0.27},{key="runs",label=L["Runs"],x=w*0.36,w=w*0.07,align="RIGHT"},
+        {key="time",label=L["Average run"],x=w*0.44,w=w*0.14,align="RIGHT"},{key="gold",label=L["Gold per hour"],x=w*0.62,w=w*0.22,align="RIGHT"},
+        {key="last",label=L["Last"],x=w*0.86,w=w*0.13,align="RIGHT"}}
+    page.sort=key
+    y=Heads(content,y,columns,page)
+    for i,e in ipairs(list) do
+        local text={name=e.name,runs=A.StatsNumber(e.runs),time=Dur(e.time),xp=e.xp>0 and A.StatsNumber(e.xp) or "—",
+            gold=HourMoney(e.gold),last=Ago(e.last)}
+        local cells={}
+        for c,col in ipairs(columns) do cells[c]={col.x,col.w,text[col.key],col.align} end
+        local row=Line(content,y,width,i,cells,function() Go(page,e.key) end)
+        local _,_,info=A.StatsAreaName(e.key,e.run)
+        row.art:ClearAllPoints()
+        row.art:SetPoint("TOPLEFT",row,"TOPLEFT",4,-2)
+        row.art:SetSize(46,LINE-4)
+        if info then A.SetCardArt(row.art,info,46,LINE-4) else A.CropArt(row.art,A.DEFAULT_ART.file,A.DEFAULT_ART.aspect,46,LINE-4,0.45) end
+        row.art:Show()
+        if not xp and best>0 then
+            local full=w*0.13
+            row.track:ClearAllPoints()
+            row.track:SetPoint("LEFT",row,"LEFT",w*0.62,0)
+            row.track:SetSize(full,8)
+            row.track:Show()
+            if e.gold>0 then
+                row.bar:ClearAllPoints()
+                row.bar:SetPoint("LEFT",row.track,"LEFT",0,0)
+                row.bar:SetSize(math.max(2,full*e.gold/best),8)
+                row.bar:Show()
+            end
+        end
+        y=y-LINE-2
+    end
+    return y-6
+end
+
+-- Runs, newest first. `one`: on a dungeon's page, so without its name.
+local function RunLines(page,content,y,width,runs,query,one)
+    local list={}
+    for _,run in ipairs(runs) do
+        if not query or Matches((A.StatsRunName(run)),query) or Matches(CharName(run.char),query) then list[#list+1]=run end
+    end
+    if #list==0 then return Empty(content,y,width,L["Nothing found here. Try another tab or \"All time\"."]) end
+    local w=width-8
+    local xp=ShowXP()
+    local columns={{label=L["When"],x=10,w=w*0.20}}
+    if not one then columns[2]={label=L["Dungeon"],x=w*0.22,w=w*0.24} end
+    columns[#columns+1]={label=L["Character"],x=one and w*0.26 or w*0.47,w=w*0.17}
+    columns[#columns+1]={label=L["Time"],x=w*0.65,w=w*0.10,align="RIGHT"}
+    columns[#columns+1]={label=L["Bosses"],x=w*0.76,w=w*0.08,align="RIGHT"}
+    columns[#columns+1]={label=L["Gold"],x=w*0.85,w=w*0.14,align="RIGHT"}
+    local wings=one and A.bossWings[page.selected]
+    if wings then
+        columns[2].w=w*0.16
+        table.insert(columns,3,{label=L["Wing"],x=w*0.43,w=w*0.12})
+    end
+    if one and xp then table.insert(columns,wings and 4 or 3,{label=L["XP"],x=w*0.54,w=w*0.10,align="RIGHT"}) end
+    y=Heads(content,y,columns)
+    local cap=page.listLimit or (one and 5 or 40)
+    for i=1,math.min(#list,cap) do
+        local run=list[i]
+        local open=run==A.StatsCurrent()
+        local s=A.StatsRunSummary(run)
+        local texts={(open and A.C.green or "")..DateText(run.start):gsub("^[^%d]+, ","")..(open and "|r" or "")}
+        if not one then texts[2]=(A.StatsRunName(run)) end
+        texts[#texts+1]=CharLabel(run.char)
+        if wings then texts[#texts+1]=WingText(run) end
+        if one and xp then texts[#texts+1]=A.StatsNumber(s.xp+s.outsideQuestXP) end
+        texts[#texts+1]=A.StatsDuration(A.RunSeconds(run))
+        texts[#texts+1]=BossText(run)
+        texts[#texts+1]=ShortMoney(RunGold(s))
+        local cells={}
+        for c,col in ipairs(columns) do cells[c]={col.x,col.w,texts[c],col.align} end
+        Line(content,y,width,i,cells,function() Go(page,run.area,run.id) end)
+        y=y-LINE-2
+    end
+    if #list>cap then y=MoreButton(content,y,#list-cap,function() page.listLimit=cap+(one and 10 or 100) A.RefreshStats() end) end
+    return y-6
+end
+
+-- Every item a boss dropped in your runs: from whom, how often, how many you took.
+local function DropList(page,runs)
+    local current=A.StatsCurrent()
+    local open=0
+    for _,items in pairs(current and current.drops or {}) do for _,n in pairs(items) do open=open+n end end
+    local key=tostring(A.db.statsChar)..":"..#runs..":"..open..":"..tostring(current and #(current.bosses or {}))..":"..tostring(runs[#runs] and runs[#runs].id)
+    if page.dropKey==key then return page.drops end
+    local items,names,kills={}, {}, {}
+    for _,run in ipairs(runs) do
+        local area
+        for _,kill in ipairs(run.bosses or {}) do
+            kills[kill.key]=(kills[kill.key] or 0)+1
+            if not names[kill.key] then
+                if area==nil then area=select(3,A.StatsAreaName(run.area,run)) or false end
+                for _,boss in ipairs(area and area.bosses or {}) do if "npc:"..tostring(boss.id)==kill.key then names[kill.key]=A.BossName(boss) end end
+                names[kill.key]=names[kill.key] or kill.name or L["Unknown boss"]
+            end
+        end
+        for bossKey,drops in pairs(run.drops or {}) do
+            for id,n in pairs(drops) do
+                local item=items[id]
+                -- Runs come newest first: the first one seen is the last drop.
+                if not item then item={id=id,count=0,from={},last=run.start or 0,area=run.area} items[id]=item end
+                item.count=item.count+n
+                item.from[bossKey]=(item.from[bossKey] or 0)+n
+            end
+        end
+    end
+    local list={}
+    for id,item in pairs(items) do
+        local keys={}
+        for bossKey in pairs(item.from) do keys[#keys+1]=bossKey end
+        table.sort(keys,function(a,b) if item.from[a]~=item.from[b] then return item.from[a]>item.from[b] end return a<b end)
+        -- Two sources are mostly one event (King Gordok and his chest): count it once. An item
+        -- from many bosses counts every one of them.
+        item.kills=0
+        for _,bossKey in ipairs(keys) do
+            local n=kills[bossKey] or 0
+            item.kills=#keys>2 and item.kills+n or math.max(item.kills,n)
+        end
+        item.boss=(names[keys[1]] or L["Unknown boss"])..(keys[2] and (#keys==2 and (", "..(names[keys[2]] or L["Unknown boss"])) or (" "..L["and %d more"]:format(#keys-1))) or "")
+        item.q=ItemQuality(id)
+        list[#list+1]=item
+    end
+    page.dropKey,page.drops=key,list
+    return list
+end
+local function ItemName(id)
+    local name=A.ItemInfo(id)
+    if type(name)=="string" and not (issecretvalue and issecretvalue(name)) then return name end
+    local known=ItemReward(id).name
+    if known then return known end
+    -- Not in the client's cache yet: the page redraws when the answer comes.
+    local page=A.frame and A.frame.statsPage
+    if page then page.waitingNames=true end
+    return L["Item"].." "..tostring(id)
+end
+local function Colored(id,q,text)
+    local rgb=A.qualityColors[(q or 1)+1] or A.qualityColors[2]
+    return ("|cff%02x%02x%02x%s|r"):format(math.floor(rgb[1]*255),math.floor(rgb[2]*255),math.floor(rgb[3]*255),text)
+end
+
+local function LootTab(page,content,y,width,runs,s,query)
+    local list={}
+    for _,item in ipairs(DropList(page,runs)) do
+        item.name=ItemName(item.id)
+        -- Greys and whites only when you search for them.
+        if query and (Matches(item.name,query) or Matches(item.boss,query)) or not query and item.q>=2 then list[#list+1]=item end
+    end
+    if #list==0 then return Empty(content,y,width,query and L["That never dropped in your runs."] or L["No loot recorded here yet."]) end
+    local key,up=page.lootSort or "count",page.lootUp
+    table.sort(list,function(a,b)
+        if a[key]~=b[key] then if up then return a[key]<b[key] end return a[key]>b[key] end
+        if a.count~=b.count then return a.count>b.count end
+        return a.id<b.id
+    end)
+    local w=width-8
+    local columns={{key="name",label=L["Item"],x=32,w=w*0.33},{key="boss",label=L["Dropped by"],x=w*0.39,w=w*0.28},
+        {key="count",label=L["How often"],x=w*0.67,w=w*0.18,align="RIGHT"},{key="last",label=L["Last"],x=w*0.86,w=w*0.13,align="RIGHT"}}
+    local sorter={sort=key,sortUp=up}
+    y=Heads(content,y,columns,setmetatable({},{__index=sorter,__newindex=function(_,k,v)
+        sorter[k]=v
+        page[k=="sort" and "lootSort" or "lootUp"]=v
+    end}))
+    local cap=page.listLimit or 40
+    for i=1,math.min(#list,cap) do
+        local item=list[i]
+        Line(content,y,width,i,{{32,w*0.33,Colored(item.id,item.q,item.name)},{w*0.39,w*0.28,item.boss},
+            {w*0.67,w*0.18,item.count<=item.kills and L["%d in %d kills"]:format(item.count,item.kills) or L["%d times"]:format(item.count),"RIGHT"},{w*0.86,w*0.13,Ago(item.last),"RIGHT"}},
+            function() Go(page,item.area) end)
+        Icon(content,9,y-2,22,{id=item.id,q=item.q})
+        y=y-LINE-2
+    end
+    if #list>cap then y=MoreButton(content,y,#list-cap,function() page.listLimit=cap+60 A.RefreshStats() end) end
+    return y-6
+end
+
+-- Each tile gets a picture that fits what it counts, drawn at its own size on the right and
+-- fading into the tile (never stretched), inside the same frame as the dungeon cards.
+local TILE_ICONS
+local function TileIcon(label)
+    if not TILE_ICONS then
+        local I="Interface\\Icons\\"
+        TILE_ICONS={
+            [L["Runs"]]=I.."Ability_Rogue_Sprint",[L["Avg. run time"]]=I.."INV_Misc_PocketWatch_01",
+            [L["Average run"]]=I.."INV_Misc_PocketWatch_01",[L["Time"]]=I.."INV_Misc_PocketWatch_01",[L["Consumables"]]=I.."INV_Potion_51",
+            [L["Fastest run"]]=I.."INV_Misc_PocketWatch_02",[L["Fastest clear"]]=I.."INV_Misc_PocketWatch_02",[L["Time inside"]]=I.."INV_Misc_PocketWatch_01",
+            [L["XP"]]=7808144,[L["XP per hour"]]=I.."Spell_Nature_TimeStop",
+            [L["Gold"]]=I.."INV_Misc_Coin_01",[L["Gold per hour"]]=I.."INV_Misc_Coin_02",
+            [L["Mobs killed"]]=I.."Ability_Warrior_Cleave",[L["Deaths"]]=I.."Ability_Rogue_FeignDeath",
+            [L["Items looted"]]=I.."INV_Misc_Bag_08",[L["Deleted items"]]=I.."INV_Misc_Bag_10",
+            [L["Used items"]]=I.."INV_Potion_51",[L["Bosses"]]=I.."INV_Misc_Bone_HumanSkull_01",
+            [L["Group"]]=I.."Ability_Warrior_BattleShout",
+        }
+    end
+    return TILE_ICONS[label]
+end
+
+local function Tile(content,x,y,width,label,value,tip,bar)
+    local tile=A.PoolFrame(content,"statsTile","Button",nil,function(b)
+        b.bg=b:CreateTexture(nil,"BACKGROUND")
+        b.bg:SetPoint("TOPLEFT",b,"TOPLEFT",3,-3)
+        b.bg:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-3,3)
+        b.art=b:CreateTexture(nil,"BACKGROUND",nil,1)
+        b.art:SetPoint("TOPRIGHT",b,"TOPRIGHT",-3,-3)
+        b.art:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",-3,3)
+        b.art:SetWidth(64)
+        -- Transparent on the left, so the picture melts into the tile behind the label.
+        if not (b.art.SetGradient and CreateColor and pcall(b.art.SetGradient,b.art,"HORIZONTAL",CreateColor(1,1,1,0),CreateColor(1,1,1,0.75))) then b.art:SetAlpha(0.45) end
+        -- Label like the sub lines elsewhere, value like the level in the dungeon header.
+        b.label=A.Text(b,"GameFontHighlightSmall",8,-5,100,"")
+        b.label:SetTextColor(0.85,0.78,0.65)
+        b.label:SetWordWrap(false)
+        b.value=A.Text(b,"GameFontNormalLarge",8,-21,100,"")
+        b.value:SetFontObject("GameFontNormalLarge")
+        b.value:SetWordWrap(false)
+        b.segs={}
+        for i=1,5 do b.segs[i]=b:CreateTexture(nil,"ARTWORK") end
+        A.ButtonArt(b,"DungeonButton-Up",nil,"DungeonButton-Highlight")
+        local frame=b:GetNormalTexture()
+        if frame then frame:SetDrawLayer("BORDER") end
+    end)
+    tile:SetPoint("TOPLEFT",content,"TOPLEFT",x,y)
+    tile:SetSize(width,TILE_HEIGHT)
+    local total=0
+    for _,seg in ipairs(bar or {}) do total=total+seg[4] end
+    local sx=8
+    for i,texture in ipairs(tile.segs) do
+        local seg=bar and bar[i]
+        if seg and total>0 and seg[4]>0 then
+            local w=math.max(1,math.floor((width-16)*seg[4]/total+0.5))
+            texture:SetColorTexture(seg[1],seg[2],seg[3],0.9)
+            texture:ClearAllPoints()
+            texture:SetPoint("BOTTOMLEFT",tile,"BOTTOMLEFT",sx,4)
+            texture:SetSize(w,3)
+            texture:Show()
+            sx=sx+w
+        else
+            texture:Hide()
+        end
+    end
+    tile.bg:SetColorTexture(0.05,0.035,0.02,1)
+    local icon=TileIcon(label)
+    tile.art:SetShown(icon~=nil)
+    if icon then
+        tile.art:SetTexture(icon)
+        -- The middle band of the icon at its own scale (64 px wide, as tall as the tile).
+        local band=(TILE_HEIGHT-6)/64*0.86
+        tile.art:SetTexCoord(0.07,0.93,0.5-band/2,0.5+band/2)
+    end
+    tile.label:SetWidth(width-14)
+    tile.label:SetText(label)
+    tile.value:SetWidth(width-14)
+    tile.value:SetText(value)
+    if tip and #tip>0 then
+        tile:SetScript("OnEnter",function(self) Tip(self,label,tip) end)
+        tile:SetScript("OnLeave",HideTip)
+    end
+    return tile
+end
+
+local function TileGrid(content,y,width,tiles)
+    local gap=6
+    local tileW=math.floor((width-20-3*gap)/4)
+    local frames={}
+    for i,t in ipairs(tiles) do
+        local tip={}
+        for n=1,20 do local line=t[3] and t[3][n] if line then tip[#tip+1]=line end end
+        frames[i]=Tile(content,10+((i-1)%4)*(tileW+gap),y-math.floor((i-1)/4)*(TILE_HEIGHT+gap),tileW,t[1],t[2],tip,t[4])
+    end
+    return y-math.ceil(#tiles/4)*(TILE_HEIGHT+gap)-6,frames
+end
+
+-- How long your last runs took, as bars; a click opens the run.
+local function SpeedChart(page,content,y,width,runs)
+    local list={}
+    for _,run in ipairs(runs) do
+        if run~=A.StatsCurrent() and #(run.bosses or {})>0 and A.RunSeconds(run)>=60 then table.insert(list,1,run) end
+        if #list>=40 then break end
+    end
+    if #list<6 then return y end
+    local most,least=0
+    for _,run in ipairs(list) do local t=A.RunSeconds(run) most=math.max(most,t) if not least or t<least then least=t end end
+    -- One very long run must not flatten all the others.
+    local total=0
+    for _,run in ipairs(list) do total=total+A.RunSeconds(run) end
+    most=math.min(most,2*total/#list)
+    local height=64
+    local step=(width-24)/#list
+    step=math.min(step,40)
+    for i,run in ipairs(list) do
+        local t=A.RunSeconds(run)
+        local bar=A.PoolFrame(content,"statsBar","Button",nil,function(b)
+            b.fill=b:CreateTexture(nil,"ARTWORK")
+            b.fill:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",0,0)
+            b.fill:SetPoint("BOTTOMRIGHT",b,"BOTTOMRIGHT",0,0)
+            b.glow=b:CreateTexture(nil,"HIGHLIGHT")
+            b.glow:SetAllPoints(b)
+            b.glow:SetColorTexture(1,1,1,0.12)
+        end)
+        bar:SetPoint("TOPLEFT",content,"TOPLEFT",12+(i-1)*step,y)
+        bar:SetSize(math.max(2,step-3),height)
+        bar.fill:SetHeight(math.max(2,math.min(1,t/most)*height))
+        if t==least then bar.fill:SetColorTexture(0.35,0.78,0.48,0.95)
+        else bar.fill:SetColorTexture(0.85,0.64,0.25,0.95) end
+        bar:SetScript("OnClick",function() Go(page,run.area,run.id) end)
+        bar:SetScript("OnEnter",function(self) Tip(self,A.StatsDuration(t),{DateText(run.start),L["Click to open this run."]}) end)
+        bar:SetScript("OnLeave",HideTip)
+    end
+    y=y-height
+    local rule=A.PoolTexture(content,"ARTWORK")
+    rule:SetColorTexture(0.62,0.48,0.2,0.8)
+    rule:SetPoint("TOPLEFT",content,"TOPLEFT",12,y)
+    rule:SetSize(math.max(1,step*#list-3),1)
+    local note=A.PoolText(content,"GameFontDisableSmall",12,y-4,width-24,L["Oldest on the left. Green: the shortest, %s."]:format(A.StatsDuration(least)))
+    return y-note:GetStringHeight()-16
+end
+
+local function AreaView(page,content,y,width,runs,s)
+    local selected=page.selected
+    local hours=s.time/3600
+    -- Fastest: the whole dungeon if you ever did it, else the quickest wing or tribute, else
+    -- simply the shortest run. Hovering lists every kind.
+    -- A run that was joined or split halfway looks impossibly quick: anything far under
+    -- the usual time of its kind doesn't count.
+    local best,order,kinds={}, {}, {}
+    for _,run in ipairs(runs) do
+        if run~=A.StatsCurrent() and #(run.bosses or {})>0 then
+            local seconds,kind=A.StatsClearTime(run)
+            local function Note(key,time)
+                if not time or time<=0 then return end
+                kinds[key]=kinds[key] or {}
+                table.insert(kinds[key],{time=time,run=run})
+            end
+            if kind then Note(kind,seconds) end
+            Note("any",A.RunSeconds(run))
+        end
+    end
+    for kind,times in pairs(kinds) do
+        table.sort(times,function(a,b) return a.time<b.time end)
+        local usual=times[math.floor(#times/2)+1].time
+        for _,entry in ipairs(times) do if entry.time>=usual*(entry.run.split and 0.75 or 0.5) then best[kind]=entry break end end
+        if kind~="any" then order[#order+1]=kind end
+    end
+    local shortest=best.any
+    table.sort(order,function(a,b) if (a=="full")~=(b=="full") then return a=="full" end return best[a].time<best[b].time end)
+    local fastTip={}
+    for _,kind in ipairs(order) do
+        local label=kind=="full" and L["Full clear"] or kind=="tribute" and L["Tribute run"] or A.StatsWingLabel(selected,kind) or kind
+        fastTip[#fastTip+1]={label.."  |cff9b9b9b"..DateText(best[kind].run.start).."|r",A.StatsDuration(best[kind].time)}
+    end
+    local fast=order[1] and best[order[1]] or shortest
+    if not order[1] and shortest then fastTip[1]={DateText(shortest.run.start),CharName(shortest.run.char)} end
+    local fourth=MobsTile(s)
+    if s.xp>0 then
+        fourth=XPTile(s,true)
+        table.insert(fourth[3],1,{L["XP"],fourth[2]})
+        if s.rested>0 then table.insert(fourth[3],{L["Per hour with rested"],A.StatsNumber(s.xpHourAll)}) end
+        fourth[1],fourth[2]=L["XP per hour"],A.StatsNumber(s.xpHour)
+    end
+    local list={
+        {L["Runs"],A.StatsNumber(s.runs),{{L["Full clears"],s.clears},{L["Time inside"],A.StatsDuration(s.time)}}},
+        {L["Average run"],Dur(s.avgTime),{{L["Time inside"],A.StatsDuration(s.time)}}},
+        {order[1] and L["Fastest clear"] or L["Fastest run"],fast and A.StatsDuration(fast.time) or "—",fastTip},
+        fourth,
+        GoldTile(s),
+        {L["Gold per hour"],HourMoney(hours>0.0167 and RunGold(s)/hours or 0)},
+        ItemsTile(s),
+        {L["Deaths"],A.StatsNumber(s.deaths),{{L["Wipes"],s.wipes},{L["Boss kills"],s.bossKills}}},
+    }
+    y=TileGrid(content,y,width,list)
+    y=SpeedChart(page,content,y,width,runs)
+    y=Heading(content,y,width,L["Runs"],RunCount(#runs))
+    y=RunLines(page,content,y,width,runs,nil,true)
+    y=BossBlocks(content,y,width,s,selected)
+    -- Quiet on purpose; deleting everything is in Options.
+    local filter={area=selected,char=A.db.statsChar}
+    local what=L["Delete stats for %s"]:format((filter.char and (CharName(filter.char).." · ") or "")..A.StatsAreaShort(selected))
+    local reset=A.PoolButton(content,what,220,20)
+    reset:SetPoint("TOPRIGHT",content,"TOPRIGHT",-12,y-4)
+    reset:SetScript("OnClick",function()
+        Confirm(L["Delete the %d runs shown (%s)? This cannot be undone."]:format(#runs,A.StatsAreaName(selected)),
+            function() A.StatsDeleteRuns(filter) page.selected=nil A.RefreshStats() end)
+    end)
+    return y-30
+end
+
+-- A run as a timeline: when each boss died and what it dropped.
+local function Timeline(content,y,width,cells)
+    local top=y
+    for i,cell in ipairs(cells) do
+        local when=A.PoolText(content,"GameFontHighlightSmall",10,y-9,46,cell.time,"RIGHT")
+        when:SetTextColor(0.85,0.78,0.65)
+        when:SetWordWrap(false)
+        local dot=A.PoolTexture(content,"OVERLAY")
+        dot:SetTexture("Interface\\COMMON\\Indicator-Yellow")
+        dot:SetSize(14,14)
+        dot:SetPoint("CENTER",content,"TOPLEFT",70,y-16)
+        local x=84
+        if BossPortrait(content,cell.boss,x,y-1,true) then x=x+36 end
+        local name=A.PoolText(content,"GameFontNormal",x,cell.meta~="" and y-3 or y-9,width*0.36-x+84,cell.name)
+        name:SetWordWrap(false)
+        if cell.meta~="" then
+            local meta=A.PoolText(content,"GameFontDisableSmall",x,y-18,width*0.36-x+84,cell.meta)
+            meta:SetWordWrap(false)
+        end
+        local ix=math.floor(width*0.36)+90
+        local items=cell.items or {}
+        if #items==0 then
+            A.PoolText(content,"GameFontDisableSmall",ix,y-9,200,L["no drops recorded"])
+        else
+            local room=math.max(1,math.floor((width-ix-10)/26))
+            local names=#items<=2
+            for n=1,math.min(#items,room) do Icon(content,ix+(n-1)*26,y-4,22,items[n]) end
+            if names then
+                local texts={}
+                for n,item in ipairs(items) do texts[n]=Colored(item.id,item.q,ItemName(item.id)) end
+                local text=A.PoolText(content,"GameFontHighlightSmall",ix+#items*26+4,y-9,width-ix-#items*26-14,table.concat(texts,", "))
+                text:SetWordWrap(false)
+            end
+        end
+        y=y-34
+    end
+    -- The line behind the dots.
+    local line=A.PoolTexture(content,"BORDER")
+    line:SetColorTexture(0.62,0.48,0.2,0.7)
+    line:SetPoint("TOPLEFT",content,"TOPLEFT",69,top-16)
+    line:SetSize(2,math.max(1,(#cells-1)*34))
+    return y-8
 end
 
 -- Newer / older run of the same list (the dungeon's runs, newest first).
@@ -794,7 +1008,7 @@ end
 local function RunView(page,content,y,width,run,runs)
     y=RunSteps(page,content,y,width,run,runs)
     local s=A.StatsSummary({run},{runOnly=true})
-    local name,color,area=A.StatsAreaName(run.area,run)
+    local name,color,area=A.StatsRunName(run)
     page.title:SetText(name)
     page.title:SetTextColor(Hex(color))
     page.runCrumb=Clock(run.start).." · "..name
@@ -803,12 +1017,12 @@ local function RunView(page,content,y,width,run,runs)
     if level and (run.levelEnd or 0)>run.level then level=level.."→"..run.levelEnd end
     local left=open and (run.left and Clock(run.left) or L["in progress"]) or (run.stop and Clock(run.stop) or "?")
     page.zone:SetText(CharLabel(run.char,level).."|cff9b9b9b · "..DateText(run.start).." – "..left.."|r")
-    local killed,total,all=A.RunBossCount(run)
+    local killed,total,all=A.StatsBossCount(run)
     local full=total>0 and killed>=total
     local wipes=0
     for _,n in pairs(run.wipes or {}) do wipes=wipes+n end
     local tiles={
-        {L["Time inside"],A.StatsDuration(A.RunSeconds(run)),{{L["Entered"],DateText(run.start)},{L["Left"],open and L["in progress"] or DateText(run.stop)},
+        {L["Time"],A.StatsDuration(A.RunSeconds(run)),{{L["Entered"],DateText(run.start)},{L["Left"],open and L["in progress"] or DateText(run.stop)},
             run.stop and {L["Entered to left"],A.StatsDuration(run.stop-run.start)} or nil,(run.exits or 0)>0 and {L["Left and came back"],run.exits} or nil,
             nil}},
         XPTile(s,false,run),
@@ -835,15 +1049,11 @@ local function RunView(page,content,y,width,run,runs)
         local w=run.wipes and run.wipes[kill.key]
         if w then meta=meta..(meta~="" and " · " or "")..L["%d wipes"]:format(w) end
         local items=SortedItems(run.drops and run.drops[kill.key] or {},0,run.dropLinks and run.dropLinks[kill.key])
-        if #items==0 then meta=meta..(meta~="" and " · " or "")..L["no drops recorded"] end
         cells[#cells+1]={boss=boss,time=A.StatsDuration(kill.at),name=boss and A.BossName(boss) or kill.name or L["Unknown boss"],meta=meta,killed=true,items=items}
-    end
-    for _,boss in ipairs(area and area.bosses or {}) do
-        if not done["npc:"..boss.id] and A.StatsRequiredBoss(boss) then cells[#cells+1]={boss=boss,time="—",name=A.BossName(boss),meta=L["Not killed"]} end
     end
     if #cells>0 then
         y=Heading(content,y,width,L["Bosses"],total>0 and L["%d of %d killed"]:format(killed,total) or nil)
-        y=BossGrid(content,y,width,cells)
+        y=Timeline(content,y,width,cells)
     end
     y=PartyLine(content,y,width,run.party or {},false)
     y=LootSection(content,y,width,SortedItems(run.got or {},0),L["Your loot"],L["Vendor value %s"]:format(A.StatsMoney(s.vendor))
@@ -870,12 +1080,8 @@ local function RunView(page,content,y,width,run,runs)
     return y-30
 end
 
--- Two views: dungeons (totals, one dungeon with its runs, one run) and the loot.
-local TABS={
-    {key="overview",label="Dungeons",icon="INV_Misc_Bone_HumanSkull_01",piece="Tab-BossIcon"},
-    {key="loot",label="Loot",icon="INV_Box_02",piece="Tab-LootIcon"},
-}
-local TAB_TITLES={overview="Dungeons",loot="Loot"}
+local TABS={{key="dungeons",label="Dungeons"},{key="runs",label="Latest runs"},{key="loot",label="Loot"}}
+local PERIODS={{key="today",label="Today"},{key="week",label="Last 7 days"},{key="all",label="All time"}}
 
 local function CharacterEntries()
     local chars={}
@@ -901,7 +1107,7 @@ end
 function A.StatsDungeonList()
     local page=A.frame.statsPage
     local seen,list={},{}
-    for _,run in ipairs(A.StatsRuns(Filter(nil))) do
+    for _,run in ipairs(A.StatsRuns({char=A.db.statsChar})) do
         if run.area and not seen[run.area] and not run.entry then
             seen[run.area]=true
             list[#list+1]={key=run.area,name=(A.StatsAreaName(run.area,run))}
@@ -936,76 +1142,107 @@ function A.StatsCrumbs()
     return crumbs
 end
 
+-- The header of the start page: your last run (a click opens it) and the instance limit.
+local function StartHeader(page)
+    local run=A.StatsRuns({char=A.db.statsChar})[1]
+    local header=page.header
+    header.last:SetShown(run~=nil)
+    header.slots:Show()
+    page.lastRun=run
+    local area
+    if run then
+        local name,color
+        name,color,area=A.StatsRunName(run)
+        page.title:SetText(name)
+        page.title:SetTextColor(Hex(color))
+        local s=A.StatsRunSummary(run)
+        local inside=run==A.StatsCurrent() and not run.left
+        local _,_,all=A.RunBossCount(run)
+        page.zone:SetText((inside and (A.C.green..L["You are in here now"].."|r") or (L["Your last run"]..": "..DateText(run.start)))
+            .."  ·  "..Dur(A.RunSeconds(run)).."  ·  "..L["%d bosses"]:format(all).."  ·  "..ShortMoney(RunGold(s)))
+    else
+        page.title:SetText(L["Dungeon stats"])
+        page.title:SetTextColor(1,0.82,0)
+        page.zone:SetText(L["Every dungeon run is recorded by itself."])
+    end
+    local used,limit,nextFree=A.StatsInstanceLimit()
+    header.slots.value:SetText(used>=limit and ("|cffff7777"..L["Full until %s"]:format(nextFree and Clock(nextFree) or "?").."|r")
+        or ("|cff58c77b"..L["%d of %d free"]:format(limit-used,limit).."|r"))
+    return area
+end
+
 function A.RefreshStats()
     local f=A.frame
     local page=f and f.statsPage
     if not page or not page:IsShown() or not A.statsDB then return end
     if A.db.statsChar and not A.statsDB.chars[A.db.statsChar] then A.db.statsChar=nil end
-    A.db.statsMode=nil
-    if A.db.statsPeriod=="week" then A.db.statsPeriod="reset" end
-    if A.db.statsPeriod~="reset" and A.db.statsPeriod~="today" then A.db.statsPeriod=nil end
-    local tab=A.db.statsTab
-    if tab~="loot" then tab="overview" A.db.statsTab=nil end
-    page.charDropdown:Update()
-    page.periodDropdown:Update()
-    for key,sideTab in pairs(page.tabs) do sideTab:SetSelected(key==tab) end
-    local selected=page.selected
-    local runs=A.StatsRuns(Filter(selected))
+    A.db.statsMode,A.db.statsPeriod=nil,nil
     local run=FindRun(page.selectedRun)
     if page.selectedRun and not run then page.selectedRun=nil end
+    local selected=page.selected
+    local start=not selected and not run
+    local query=start and page.query or nil
+    local allRuns=A.StatsRuns({char=A.db.statsChar})
+    -- Nothing in the last 7 days but older runs: show those instead of an empty page.
+    if page.period=="week" and page.autoPeriod and #allRuns>0 and #A.StatsRuns(Filter(nil))==0 then page.period="all" end
+    page.autoPeriod=nil
+    local tab=A.db.statsTab
+    if tab~="loot" and tab~="runs" then tab="dungeons" A.db.statsTab=nil end
+    local runs=A.StatsRuns(Filter(selected))
     page.runCrumb=nil
-    -- "Show more" lasts while you stay with the same dungeon (and its runs).
-    if page.listFor~=tostring(selected) then page.listLimit=nil page.listFor=tostring(selected) end
+    -- "Show more" lasts while you stay on the same list.
+    local listFor=tostring(selected)..":"..tab..":"..tostring(query)..":"..tostring(page.period)
+    if page.listFor~=listFor then page.listLimit=nil page.listFor=listFor end
     local content=page.content
     A.WipeChildren(content)
     page.liveRun,page.liveTile=nil,nil
     local width=math.max(300,page.scroll:GetWidth()-4)
     content:SetWidth(width)
-    local key=tab..":"..tostring(page.selectedRun)..":"..tostring(selected)..":"..tostring(A.db.statsChar)..":"..(A.db.statsPeriod or "all")
+    local key=tab..":"..tostring(page.selectedRun)..":"..tostring(selected)..":"..tostring(A.db.statsChar)..":"..tostring(page.period)..":"..tostring(query)
     if page.contentKey~=key then
         page.scroll:SetVerticalScroll(0)
         page.contentKey=key
     end
-    local scope=(A.db.statsChar and CharLabel(A.db.statsChar) or L["All characters"])
-    local periodName=A.db.statsPeriod=="today" and L["Today"] or A.db.statsPeriod=="reset" and L["This reset"] or L["All time"]
+    -- The bar with tabs, period and character belongs to the start page only.
+    page.bar:SetShown(start)
+    page.scroll:SetPoint("TOPLEFT",page,"TOPLEFT",8,start and -140 or -76)
+    page.header.last:Hide()
+    page.header.slots:Hide()
     local artArea
-    if selected then
+    local y=start and -4 or -8
+    if start then
+        artArea=StartHeader(page)
+        page.charDropdown:Update()
+        for tabKey,button in pairs(page.tabs) do A.PaintWingButton(button,tabKey==tab) end
+        for periodKey,button in pairs(page.periods) do
+            A.PaintWingButton(button,tab~="loot" and periodKey==page.period)
+            button:SetEnabled(tab~="loot")
+            button:SetAlpha(tab=="loot" and 0.4 or 1)
+        end
+        local s=A.StatsSummaryFor(tab=="loot" and {char=A.db.statsChar} or Filter(nil))
+        page.sum:SetText(tab=="loot" and L["All time"] or (RunCount(s.runs).."  ·  "..Dur(s.time).."  ·  "..HourMoney(RunGold(s)).."  ·  "..L["%d deaths"]:format(s.deaths)))
+        if #allRuns==0 then y=Empty(content,y,width,L["No runs recorded here yet. Enter a dungeon and the run is tracked by itself."])
+        elseif tab=="loot" then y=LootTab(page,content,y,width,allRuns,s,query)
+        elseif tab=="runs" then y=RunLines(page,content,y,width,runs,query)
+        else y=DungeonsTab(page,content,y,width,s,query) end
+    elseif run then
+        y=RunView(page,content,y,width,run,selected and runs or A.StatsRuns(Filter(run.area)))
+        artArea=select(3,A.StatsAreaName(run.area,run))
+    else
         local name,color,area=A.StatsAreaName(selected,runs[1])
         page.title:SetText(name)
         page.title:SetTextColor(Hex(color))
         artArea=area
-    else
-        page.title:SetText(L["Dungeon stats"])
-        page.title:SetTextColor(1,0.82,0)
+        page.zone:SetText(L["All time"].."  ·  "..(A.db.statsChar and CharLabel(A.db.statsChar) or L["All characters"]).."  ·  "..RunCount(#runs))
+        if #runs==0 then y=Empty(content,y,width,L["No runs recorded here yet. Enter a dungeon and the run is tracked by itself."])
+        else y=AreaView(page,content,y,width,runs,A.StatsSummaryFor(Filter(selected))) end
     end
-    page.zone:SetText(scope.."  ·  "..periodName.."  ·  "..L["%d runs"]:format(#runs))
-    local y=-8
-    local s
-    if run then
-        y=RunView(page,content,y,width,run,page.selected and runs or A.StatsRuns(Filter(run.area)))
-        local _,_,area=A.StatsAreaName(run.area,run)
-        artArea=area or artArea
-    else
-        s=A.StatsSummaryFor(Filter(selected))
-        if tab=="loot" then
-            y=LootView(page,content,y,width,s)
-        elseif #runs==0 then
-            local empty=A.PoolText(content,"GameFontHighlight",14,y-6,width-28,L["No runs recorded here yet. Enter a dungeon and the run is tracked by itself."])
-            y=y-empty:GetStringHeight()-16
-        else
-            y=OverviewView(page,content,y,width,runs,s)
-        end
-    end
+    local w=math.max(300,page.header:GetWidth())
     if artArea then
-        A.SetAreaArt(page.header.art,artArea,math.max(300,page.header:GetWidth()),64,0.42)
-        page.header.art:Show()
-    else
-        -- No dungeon picked: Molten Core's loading screen, like the art on a dungeon's header.
-        local w=math.max(300,page.header:GetWidth())
-        if page.header.art:SetTexture(STATS_ART)~=false then A.CropArt(page.header.art,STATS_ART,4/3,w,64,0.55)
-        else A.CropArt(page.header.art,A.DEFAULT_ART.file,A.DEFAULT_ART.aspect,w,64,0.45) end
-        page.header.art:Show()
-    end
+        A.SetAreaArt(page.header.art,artArea,w,64,0.42)
+    elseif page.header.art:SetTexture(STATS_ART)~=false then A.CropArt(page.header.art,STATS_ART,4/3,w,64,0.55)
+    else A.CropArt(page.header.art,A.DEFAULT_ART.file,A.DEFAULT_ART.aspect,w,64,0.45) end
+    page.header.art:Show()
     content:SetHeight(math.max(1,-y+8))
     page.scroll:UpdateScrollChildRect()
     page.scroll:SyncScrollBar()
@@ -1040,19 +1277,117 @@ function A.CreateStatsPage(f)
     page.title:SetWordWrap(false)
     page.zone=header:CreateFontString(nil,"OVERLAY","GameFontHighlight")
     page.zone:SetPoint("TOPLEFT",page.title,"BOTTOMLEFT",1,-5)
-    page.zone:SetWidth(440)
+    page.zone:SetWidth(500)
     page.zone:SetJustifyH("LEFT")
     page.zone:SetWordWrap(false)
     page.zone:SetTextColor(0.85,0.8,0.7)
-    page.periodDropdown=A.Dropdown(header,130,
-        function() return {{nil,L["All time"]},{"reset",L["This reset"]},{"today",L["Today"]}} end,
-        function() return A.db.statsPeriod end,
-        function(value) A.db.statsPeriod=value A.RefreshStats() end)
-    A.PlaceDropdown(page.periodDropdown,"RIGHT",header,"RIGHT",-14,0)
-    page.charDropdown=A.Dropdown(header,180,CharacterEntries,
+    -- The last run: the whole left part of the header is the button.
+    local last=CreateFrame("Button",nil,header)
+    last:SetPoint("TOPLEFT",header,"TOPLEFT",0,0)
+    last:SetPoint("BOTTOMRIGHT",header,"BOTTOMRIGHT",-170,0)
+    last.glow=last:CreateTexture(nil,"HIGHLIGHT")
+    last.glow:SetAllPoints(last)
+    last.glow:SetColorTexture(1,0.82,0.3,0.08)
+    last:SetScript("OnClick",function() if page.lastRun then Go(page,page.lastRun.area,page.lastRun.id) end end)
+    last:SetScript("OnEnter",function(self) Tip(self,L["Your last run"],{L["Click to open this run."]}) end)
+    last:SetScript("OnLeave",HideTip)
+    header.last=last
+    local slots=CreateFrame("Frame",nil,header)
+    slots:SetPoint("TOPRIGHT",header,"TOPRIGHT",-14,-10)
+    slots:SetSize(150,46)
+    slots.label=slots:CreateFontString(nil,"OVERLAY","GameFontHighlight")
+    slots.label:SetPoint("TOPRIGHT",slots,"TOPRIGHT",0,0)
+    slots.label:SetText(L["Instances this hour"])
+    slots.label:SetTextColor(0.85,0.8,0.7)
+    slots.value=slots:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
+    slots.value:SetPoint("TOPRIGHT",slots.label,"BOTTOMRIGHT",0,-5)
+    slots:EnableMouse(true)
+    slots:SetScript("OnEnter",function(self)
+        local _,_,_,list=A.StatsInstanceLimit()
+        local lines={}
+        for _,slot in ipairs(list or {}) do
+            local run=slot.run
+            local inside=run==A.StatsCurrent() and not run.left
+            lines[#lines+1]={(A.StatsAreaName(run.area,run))..(run.char~=A.charKey and (" · "..CharName(run.char)) or ""),
+                inside and L["still counting"] or slot.free and L["free again at %s"]:format(Clock(slot.free)) or ""}
+        end
+        if #lines==0 then lines[1]=L["You have not entered an instance in the last hour."] end
+        lines[#lines+1]=L["All your characters on this account count together."]
+        Tip(self,L["Instances this hour"],lines)
+    end)
+    slots:SetScript("OnLeave",HideTip)
+    header.slots=slots
+
+    -- Row 1: what to look at, and the search. Row 2: when and who, and the totals.
+    local bar=CreateFrame("Frame",nil,page)
+    bar:SetPoint("TOPLEFT",header,"BOTTOMLEFT",6,-6)
+    bar:SetPoint("TOPRIGHT",header,"BOTTOMRIGHT",-6,-6)
+    bar:SetHeight(58)
+    page.bar=bar
+    page.tabs,page.periods={},{}
+    for i,info in ipairs(TABS) do
+        local tab=A.CreateWingButton(bar)
+        tab:SetSize(118,24)
+        tab:SetPoint("TOPLEFT",bar,"TOPLEFT",(i-1)*122,0)
+        tab.text:SetFontObject("GameFontNormal")
+        tab.text:SetText(L[info.label])
+        tab:SetScript("OnClick",function()
+            A.db.statsTab=info.key~="dungeons" and info.key or nil
+            page.selected,page.selectedRun=nil,nil
+            page.scroll:SetVerticalScroll(0)
+            A.RefreshStats()
+        end)
+        page.tabs[info.key]=tab
+    end
+    for i,info in ipairs(PERIODS) do
+        local button=A.CreateWingButton(bar)
+        button:SetSize(84,20)
+        button:SetPoint("TOPLEFT",bar,"TOPLEFT",(i-1)*87,-34)
+        button.text:SetText(L[info.label])
+        button:SetScript("OnClick",function() page.period=info.key A.RefreshStats() end)
+        page.periods[info.key]=button
+    end
+    page.charDropdown=A.Dropdown(bar,170,CharacterEntries,
         function() return A.db.statsChar end,
         function(value) A.db.statsChar=value page.selectedRun=nil A.RefreshStats() end)
-    A.PlaceDropdown(page.charDropdown,"RIGHT",page.periodDropdown,"LEFT",-8,0)
+    page.charDropdown:SetPoint("LEFT",page.periods.all,"RIGHT",page.charDropdown.classic and -8 or 10,0)
+    page.sum=bar:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    page.sum:SetPoint("RIGHT",bar,"TOPRIGHT",-4,-44)
+    page.sum:SetPoint("LEFT",page.charDropdown,"RIGHT",6,0)
+    page.sum:SetJustifyH("RIGHT")
+    page.sum:SetWordWrap(false)
+    local search=A.CreateWithTemplate("EditBox",nil,bar,"SearchBoxTemplate","InputBoxTemplate")
+    search:SetSize(220,20)
+    search:SetPoint("TOPRIGHT",bar,"TOPRIGHT",-4,-2)
+    search:SetAutoFocus(false)
+    search:SetMaxLetters(60)
+    if search.Instructions then search.Instructions:SetText(L["Find an item, boss or dungeon"]) end
+    search:HookScript("OnTextChanged",function(self)
+        local text=(self:GetText() or ""):lower():gsub("^%s+",""):gsub("%s+$","")
+        local query=text~="" and text or nil
+        if query==page.query then return end
+        page.query=query
+        local generation=(self.generation or 0)+1
+        self.generation=generation
+        local function Apply()
+            if self.generation~=generation then return end
+            if query then
+                -- Stay on the tab when it has a match, else go to the one that does.
+                local all=A.StatsRuns({char=A.db.statsChar})
+                local inDungeons,inLoot=false,false
+                for _,run in ipairs(A.StatsRuns(Filter(nil))) do if Matches((A.StatsAreaName(run.area,run)),query) then inDungeons=true break end end
+                for _,item in ipairs(DropList(page,all)) do if Matches(ItemName(item.id),query) or Matches(item.boss,query) then inLoot=true break end end
+                local tab=A.db.statsTab or "dungeons"
+                if tab=="loot" and not inLoot and inDungeons then A.db.statsTab=nil
+                elseif tab~="loot" and not inDungeons and inLoot then A.db.statsTab="loot" end
+            end
+            A.RefreshStats()
+        end
+        if C_Timer and C_Timer.After and query then C_Timer.After(0.15,Apply) else Apply() end
+    end)
+    search:HookScript("OnEnterPressed",function(self) self:ClearFocus() end)
+    search:HookScript("OnEscapePressed",function(self) self:SetText("") self:ClearFocus() end)
+    page.search=search
 
     page.scroll=A.CreateScrollFrame(page)
     page.scroll:SetPoint("TOPLEFT",page,"TOPLEFT",8,-76)
@@ -1062,22 +1397,19 @@ function A.CreateStatsPage(f)
     page.scroll:SetScrollChild(content)
     page.content=content
 
-    page.tabs={}
-    for i,info in ipairs(TABS) do
-        local tab=A.CreateSideTab(f,page,{label=TAB_TITLES[info.key],round=info.round,atlas=info.atlas,file=info.file,piece=info.piece,icon=info.icon},i)
-        tab:SetScript("OnClick",function()
-            A.db.statsTab=info.key~="overview" and info.key or nil
-            page.selectedRun=nil
-            page.scroll:SetVerticalScroll(0)
-            A.RefreshStats()
-        end)
-        page.tabs[info.key]=tab
-    end
     page.ApplyLayout=function()
         page.scroll:UpdateScrollChildRect()
         page.scroll:SetVerticalScroll(math.min(page.scroll:GetVerticalScroll(),math.max(0,page.scroll:GetVerticalScrollRange())))
     end
-    page:SetScript("OnShow",function() A.RefreshStats() end)
+    local names=CreateFrame("Frame")
+    names:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+    names:SetScript("OnEvent",function()
+        if not page.waitingNames or names.queued or not page:IsShown() then return end
+        names.queued=true
+        C_Timer.After(0.4,function() names.queued=nil page.waitingNames=nil A.RefreshStats() end)
+    end)
+    page:SetScript("OnShow",function() page.period="week" page.autoPeriod=true A.RefreshStats() end)
+    page.period="week"
     page:SetScript("OnHide",function()
         if page.ticker then page.ticker:Cancel() page.ticker=nil end
     end)
@@ -1090,5 +1422,47 @@ end
 for key,text in pairs({["Consumables"]="Verbrauchsgüter",["Nothing used yet."]="Noch nichts verbraucht.",
     ["%d without a known price are not included."]="%d ohne bekannten Preis sind nicht enthalten."}) do
     A.locales.deDE=A.locales.deDE or {}
+    if A.locales.deDE[key]==nil then A.locales.deDE[key]=text end
+end
+
+for key,text in pairs({
+    ["%d h %d min"]="%d Std. %d Min.",
+    ["%d min"]="%d Min.",
+    ["Click to sort"]="Klicken zum Sortieren",
+    ["Average run"]="Durchschnittlicher Run",
+    ["Dungeon"]="Dungeon",
+    ["Wing"]="Flügel",["Tribute run"]="Tribut-Run",["Fastest run"]="Schnellster Run",["Per hour with rested"]="Pro Stunde mit Erholt-Bonus",
+    ["Latest runs"]="Letzte Runs",
+    ["Last 7 days"]="Letzte 7 Tage",
+    ["When"]="Wann",
+    ["Dropped by"]="Fallen gelassen von",
+    ["How often"]="Wie oft",
+    ["%d in %d kills"]="%d in %d Kills",
+    ["%d times"]="%d-mal",["1 run"]="1 Run",
+    ["and %d more"]="und %d weitere",
+    ["Item"]="Gegenstand",
+    ["That never dropped in your runs."]="Das ist in deinen Runs nie gefallen.",
+    ["Nothing found here. Try another tab or \"All time\"."]="Hier nichts gefunden. Versuch einen anderen Reiter oder die gesamte Zeit.",
+    ["Click to open this run."]="Klicken, um diesen Run zu öffnen.",
+    ["Oldest on the left. Green: the shortest, %s."]="Links der älteste. Grün: der kürzeste, %s.",
+    ["What the bosses gave you"]="Was die Bosse fallen ließen",
+    ["You are in here now"]="Du bist gerade hier drin",
+    ["Your last run"]="Dein letzter Run",
+    ["%d bosses"]="%d Bosse",
+    ["Every dungeon run is recorded by itself."]="Jeder Dungeon-Run wird von selbst aufgezeichnet.",
+    ["Full until %s"]="Voll bis %s",
+    ["%d of %d free"]="%d von %d frei",
+    ["%d deaths"]="%d Tode",
+    ["free again at %s"]="wieder frei um %s",
+    ["You have not entered an instance in the last hour."]="Du warst in der letzten Stunde in keiner Instanz.",
+    ["All your characters on this account count together."]="Alle deine Charaktere auf diesem Account zählen zusammen.",
+    ["Find an item, boss or dungeon"]="Item, Boss oder Dungeon finden",
+    ["Delete all stats"]="Alle Statistiken löschen",
+    ["Delete"]="Löschen",
+    ["Old stats"]="Alte Statistiken",
+    ["Deletes the runs older than 30 days. Newer runs stay."]="Löscht die Runs, die älter als 30 Tage sind. Neuere bleiben.",
+    ["All stats"]="Alle Statistiken",
+    ["Deletes every recorded run of all characters."]="Löscht alle aufgezeichneten Runs aller Charaktere.",
+}) do
     if A.locales.deDE[key]==nil then A.locales.deDE[key]=text end
 end

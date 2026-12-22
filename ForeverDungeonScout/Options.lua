@@ -200,6 +200,18 @@ function A.CreateOptions(f)
     StatToggle(L["Announce instance resets"],L["Tells your party or raid when you reset instances."],"statsResetAnnounce")
     StatToggle(L["Real loot reminder"],L["A small Real icon after a boss kill, until you loot the Real."],"realReminder")
 
+    local function DeleteStats(text,filter)
+        local n=0
+        for _,run in ipairs(A.StatsRuns(filter)) do if not filter.before or (run.start or 0)<filter.before then n=n+1 end end
+        A.StatsConfirm(text:format(n),function() A.StatsDeleteRuns(filter) A.RefreshStats() end)
+    end
+    _,y=Action(content,right,y,L["Old stats"],L["Deletes the runs older than 30 days. Newer runs stay."],L["Delete"],function()
+        DeleteStats(L["Delete the %d runs older than 30 days? Newer runs stay. This cannot be undone."],{before=A.StatsNow()-30*86400})
+    end)
+    _,y=Action(content,right,y,L["All stats"],L["Deletes every recorded run of all characters."],L["Delete"],function()
+        DeleteStats(L["Delete the %d runs shown (%s)? This cannot be undone."]:gsub("%%s",function() return L["All dungeons"] end),{})
+    end)
+
     -- Rare spotter ----------------------------------------------------------------------
     y=Section(content,right,y-12,L["Rare spotter"])
     local rareAlerts

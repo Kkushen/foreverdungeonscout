@@ -15,7 +15,7 @@ local L = A.L
 local VIEWS={"quests","prep","map","bosses"}
 local SECTIONS={"dungeons","raids","reputation","pvp","extras","stats","options"}
 -- Side tabs that LB/RB step through on pages that have them.
-local PAGE_TABS={reputation={"all","side","raid","steam","world","pvp"},stats={"overview","loot"}}
+local PAGE_TABS={reputation={"all","side","raid","steam","world","pvp"},stats={"dungeons","runs","loot"}}
 local DIRECTIONS={
     PADDUP={0,1},PADDDOWN={0,-1},PADDLEFT={-1,0},PADDRIGHT={1,0},
     -- Only sent when the player maps sticks to buttons (GamePadStickAxisButtons).
@@ -215,7 +215,7 @@ local function StepView(delta)
     local keys=PAGE_TABS[f.section]
     local page=f.section=="reputation" and f.reputationPage or f.section=="stats" and f.statsPage
     if keys and page and page.tabs then
-        local current=f.section=="reputation" and (A.db.repCategory or "all") or (A.db.statsTab or "overview")
+        local current=f.section=="reputation" and (A.db.repCategory or "all") or (A.db.statsTab or "dungeons")
         local index=1
         for i,key in ipairs(keys) do if key==current then index=i end end
         local tab=page.tabs[keys[(index-1+delta)%#keys+1]]

@@ -168,6 +168,13 @@ function A.InitStats()
             if db.names[old] then db.names[new]=db.names[new] or db.names[old] db.names[old]=nil end
         end
     end
+    if not db.mapKeys1300 then
+        db.mapKeys1300=true
+        local byMap={}
+        for _,area in ipairs(A.data.areas or {}) do if area.instanceMapId then byMap["map:"..area.instanceMapId]=area.id end end
+        for _,run in pairs(db.runs) do if byMap[run.area] then run.area=byMap[run.area] end end
+        if db.current and byMap[db.current.area] then db.current.area=byMap[db.current.area] end
+    end
     A.statsDB=db
     local _,class=UnitClass("player")
     local race=UnitRace and select(2,UnitRace("player"))
@@ -490,6 +497,7 @@ end
 
 local function SplitRun(run,index)
     local db=A.statsDB
+    run.wingHint=A.StatsRunWing(run) or run.wingHint
     local visit=run.visits[index]
     local snap=visit.snap
     -- The earlier instance: the run as it was when you left it.
@@ -545,6 +553,7 @@ local function SplitRun(run,index)
     A.StatsFinishRun(old,visit.left,true)
     A.StatsDataChanged()
     A.StatsChanged()
+    return old
 end
 
 -- `kill` is already in the run and its boss just died again: a new instance. Split at the
@@ -589,6 +598,136 @@ local function SwitchArea(run,area)
     A.StatsChanged()
 end
 
+-- The wing a run was in: the only one its bosses belong to; two or more wings mean the whole
+-- dungeon (nil). Before the first kill: the door you came through, or the wing you were in
+-- when the instance was reset under you.
+function A.StatsRunWing(run)
+    if not (run and A.bossWings and A.bossWings[run.area]) then return nil end
+    local found
+    for _,kill in ipairs(run.bosses or {}) do
+        local npc=tonumber((tostring(kill.key or "")):match("^npc:(%d+)$"))
+        local wing=npc and A.StatsWingOf(run.area,npc)
+        if wing and found and wing~=found then return nil,true end
+        found=wing or found
+    end
+    return found or run.trackerWing or run.trackerWingRoom or A.StatsDoorWing(run) or run.wingHint
+end
+function A.StatsWingLabel(areaID,key)
+    for _,wing in ipairs(key and A.bossWings and A.bossWings[areaID] or {}) do if wing.key==key then return L[wing.label] end end
+end
+-- Bosses killed for display: of the wing you ran, when it was only one.
+function A.StatsBossCount(run)
+    local killed,total,all=A.RunBossCount(run)
+    local key=A.StatsRunWing(run)
+    local area=key and S.areaById and S.areaById[run.area]
+    if not area then return killed,total,all end
+    killed,total=0,0
+    for _,wing in ipairs(A.bossWings[run.area]) do
+        if wing.key==key then
+            local inWing={}
+            for _,id in ipairs(wing.bosses) do inWing[id]=true end
+            for _,boss in ipairs(area.bosses or {}) do
+                if inWing[boss.id] and A.StatsRequiredBoss(boss) then
+                    total=total+1
+                    if KillFor(run,"npc:"..boss.id) then killed=killed+1 end
+                end
+            end
+        end
+    end
+    return killed,total,all
+end
+-- "Dire Maul · North"
+function A.StatsRunName(run)
+    local name,color,area=A.StatsAreaName(run.area,run)
+    local label=A.StatsWingLabel(run.area,A.StatsRunWing(run))
+    return label and (name.." · "..label) or name,color,area
+end
+
+-- Doors: each wing has its own entrance, and inside nothing tells the wings apart until you
+-- see a named room or kill a boss. The spot outside where you zoned in is remembered with the
+-- wing that the first boss proves, so the next time the door alone is enough.
+do
+local DOOR_MAPS={[1444]=true,[1423]=true,[1420]=true} -- Feralas, Eastern Plaguelands, Tirisfal
+local DOORS={strat={{wing="living",map=1423,x=27,y=12},{wing="undead",map=1423,x=43,y=19}}}
+local function Outside(exact)
+    if S.inside or not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return end
+    local ok,map=pcall(C_Map.GetBestMapForUnit,"player")
+    map=ok and Plain(map)
+    if not map or not DOOR_MAPS[map] then return end
+    local ok2,pos=pcall(C_Map.GetPlayerMapPosition,map,"player")
+    pos=ok2 and Plain(pos)
+    local x,y=pos and Plain(pos.x),pos and Plain(pos.y)
+    if type(x)~="number" or type(y)~="number" or (x==0 and y==0) then return end
+    S.door={map=map,x=x*100,y=y*100,at=Now(),exact=exact or nil}
+end
+A.StatsReadDoor=Outside
+if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(2,function() if A.statsDB and not S.inside then Outside() end end) end
+function A.StatsTakeDoor(run)
+    local door=S.door
+    if door and A.bossWings and A.bossWings[run.area] and Now()-door.at<90 then run.door={map=door.map,x=door.x,y=door.y,exact=door.exact} end
+    S.door=nil
+end
+function A.StatsDoorWing(run)
+    local door=run and run.door
+    if not door then return nil end
+    -- The Scarlet Monastery doors stand next to each other: only an exact reading counts.
+    if run.area=="sm" and not door.exact then return nil end
+    local best,wing
+    local function Look(list,reach)
+        for key,d in pairs(list or {}) do
+            if d.map==door.map then
+                local far=math.sqrt((d.x-door.x)^2+(d.y-door.y)^2)
+                if far<=reach and (not best or far<best) then best,wing=far,d.wing or key end
+            end
+        end
+    end
+    Look(A.statsDB and A.statsDB.doors and A.statsDB.doors[run.area],run.area=="sm" and 0.6 or 2)
+    if not wing then Look(DOORS[run.area],6) end
+    return wing
+end
+function A.StatsLearnDoor(run,boss)
+    local door=run.door
+    if not (door and boss and boss.id) or (run.area=="sm" and not door.exact) then return end
+    local wing=A.StatsWingOf(run.area,boss.id)
+    if not wing then return end
+    -- Only the first wing boss says where the door leads.
+    for _,kill in ipairs(run.bosses or {}) do
+        local npc=tonumber((tostring(kill.key or "")):match("^npc:(%d+)$"))
+        if npc and npc~=boss.id and A.StatsWingOf(run.area,npc) then return end
+    end
+    local db=A.statsDB
+    db.doors=db.doors or {}
+    db.doors[run.area]=db.doors[run.area] or {}
+    db.doors[run.area][wing]={map=door.map,x=door.x,y=door.y}
+end
+end
+
+-- How long a run needed for what it finished: the whole dungeon, the Gordok Tribute or one
+-- wing. Returns seconds and "full", "tribute" or the wing's key.
+function A.StatsClearTime(run)
+    if A.RunFullClear(run) then return LastKillAt(run),"full" end
+    local chest=KillFor(run,"npc:179564")
+    if chest then return chest.at,"tribute" end
+    local area=S.areaById and S.areaById[run.area]
+    local key=A.StatsRunWing(run)
+    if not area or not key then return nil end
+    for _,wing in ipairs(A.bossWings[run.area]) do
+        if wing.key==key then
+            local inWing,last,any={},0,false
+            for _,id in ipairs(wing.bosses) do inWing[id]=true end
+            for _,boss in ipairs(area.bosses or {}) do
+                if inWing[boss.id] and A.WingRequired(boss) and not boss.iconItem and boss.id~=179564 then
+                    local kill=KillFor(run,"npc:"..boss.id)
+                    if not kill then return nil end
+                    any=true
+                    last=math.max(last,kill.at or 0)
+                end
+            end
+            if any and last>0 then return last,key end
+        end
+    end
+end
+
 -- Dungeons whose wings are separate instances on one map (Dire Maul, Scarlet Monastery): a
 -- boss of another wing dying after a kill in this one means a new instance, so the run is
 -- split at the zone-in after that kill, the same way.
@@ -605,7 +744,9 @@ local function WingOf(areaID,npc)
     end
     return found
 end
+A.StatsWingOf=WingOf
 local function SwitchWing(run,boss)
+    if run and boss then A.StatsLearnDoor(run,boss) end
     if not (boss and boss.id and WING_SPLIT[run.area] and run.visits) then return end
     local wing=WingOf(run.area,boss.id)
     if not wing then return end
@@ -710,7 +851,7 @@ end
 local function InstanceChat() return A.db and A.db.statsInstances~=false end
 
 local function Summary(run,extra)
-    local name,color=A.StatsAreaName(run.area,run)
+    local name,color=A.StatsRunName(run)
     local function Part(label,value) return LABEL..label..":|r "..VALUE..value.."|r" end
     local parts={"|cff"..color..name.."|r"}
     parts[#parts+1]=Part(L["Time"],A.StatsDuration(A.RunSeconds(run)))
@@ -788,6 +929,32 @@ local function Beat()
     local run=A.StatsCurrent()
     if run and S.inside then run.seen=Now() end
 end
+-- Where you stand inside the instance, by name. Logging in puts you back on the exact spot you
+-- logged out on, so another place means the instance was reset while you were offline.
+local function Spot()
+    local sub=Plain(GetSubZoneText and GetSubZoneText())
+    return type(sub)=="string" and sub or nil
+end
+-- Right after a login the name may still be missing, so it is read a moment later.
+local function CheckSpot(run,spot)
+    if not (C_Timer and C_Timer.After) then return end
+    C_Timer.After(1.5,function()
+        local here=Spot()
+        if not S.inside or run~=A.StatsCurrent() or not here or here=="" or here==spot then return end
+        local index=#(run.visits or {})
+        if index==0 then return end
+        local old=SplitRun(run,index)
+        old.resetAt=old.resetAt or old.stop
+        if A.RefreshTracker then A.RefreshTracker() end
+    end)
+end
+local function OnLogout()
+    local run=A.StatsCurrent()
+    if not (run and S.inside and not run.left and run.char==A.charKey) then return end
+    run.seen=Now()
+    run.spot=Spot()
+    run.spotDead=Plain(UnitIsDeadOrGhost and UnitIsDeadOrGhost("player"))==true or nil
+end
 local function StartHeartbeat()
     if heartbeat or not (C_Timer and C_Timer.NewTicker) then return end
     heartbeat=C_Timer.NewTicker(20,Beat)
@@ -811,6 +978,25 @@ function A.StatsUpdateLocation()
     local now=Now()
     if run and run.left and now-run.left>RESUME then A.StatsFinishRun(run,run.left) run=nil end
     if run and not run.left and run.seen and now-run.seen>RESUME then A.StatsFinishRun(run,run.seen) run=nil end
+    -- Another character of this account goes into a dungeon: the open run ends where it was
+    -- last seen. In a city it just waits.
+    local mine=run and (not run.char or run.char==A.charKey)
+    if run and not mine and where then A.StatsFinishRun(run,run.left or run.seen or now) run=nil end
+    -- Logged in (not a /reload): the time offline counts like time outside. Logging out inside
+    -- and having someone else reset is a normal way to farm, and nobody offline sees the reset.
+    local login=S.login
+    S.login=nil
+    if login and run and not run.left then
+        run.active=A.RunSeconds(run,run.seen or now)
+        run.enter=nil
+        run.left=run.seen or now
+        run.leftDead=run.spotDead
+    end
+    if login and mine and run and where then
+        if run.spot and not run.spotDead then CheckSpot(run,run.spot) end
+        A.StatsAskResets()
+    end
+    if mine and run then run.spot,run.spotDead=nil,nil end
     if where and Tracking() then
         S.inside=true
         local sameInstance=run and run.map==where.map and not run.reset and not (run.left and A.RunFullClear(run)) and not TributeOver(run)
@@ -819,6 +1005,7 @@ function A.StatsUpdateLocation()
                 local left,dead=run.left,run.leftDead
                 run.left,run.leftDead=nil,nil
                 run.enter=now
+                A.StatsTakeDoor(run)
                 MergeParty(run)
                 -- Checkpoint for a later split (repeat boss kill or a different instance ID).
                 run.visits=run.visits or {}
@@ -850,11 +1037,12 @@ function A.StatsUpdateLocation()
             S.money=ReadMoney()
         else
             local before=run
-            local tribute=before and before.map==where.map and TributeOver(before)
+            local tribute=before and before.map==where.map and (TributeOver(before) or before.reset)
             if tribute then before.resetAt=before.resetAt or before.left end -- a new hourly instance
             if run then A.StatsFinishRun(run) end
             run=NewRun(where)
-            if tribute and before.trackerWing and before.area==run.area then run.trackerWing,run.trackerWingAt=before.trackerWing,0 end
+            A.StatsTakeDoor(run)
+            if tribute and before.area==run.area then run.wingHint=A.StatsRunWing(before) end
             A.StatsZoneIn(where.map,now)
             local used,limit=A.StatsInstanceLimit()
             if used>=limit-1 and InstanceChat() then
@@ -905,7 +1093,7 @@ function A.StatsStartNewRun()
     end
     local run=NewRun(where)
     run.meterOK=true
-    if old and old.area==run.area and old.trackerWing then run.trackerWing,run.trackerWingAt=old.trackerWing,0 end
+    if old and old.area==run.area then run.wingHint=A.StatsRunWing(old) end
     S.inside=true
     A.StatsZoneIn(where.map,now)
     if A.StatsResetBags then A.StatsResetBags() end
@@ -1508,6 +1696,67 @@ local function SendReset(instance,areaId)
     if not send then return end
     pcall(send,SYNC_PREFIX,"R1:"..(areaId or "").."\t"..tostring(instance or ""),channel)
 end
+-- Resets heard in the last half hour, for group members who were offline: whoever did the reset
+-- repeats it when someone comes back online, and a login inside a dungeon asks for it.
+-- "R2:<area id><tab><dungeon name><tab><seconds ago>"; "Q1" asks.
+local RESET_MEMORY=30*60
+local resets={}
+local function RememberReset(instance,areaId)
+    if not areaId then
+        local name=Norm(instance)
+        for _,area in ipairs(A.data.areas or {}) do
+            if name and area.kind~="outdoor" and (Norm(area.name)==name or Norm(A.AreaName(area))==name) then areaId=area.id break end
+        end
+    end
+    resets[Norm(instance) or areaId or "?"]={at=Now(),name=instance,area=areaId}
+    return areaId
+end
+local repeatQueued,repeatedAt=false,0
+local function RepeatResets(delay)
+    if repeatQueued or not next(resets) or not (C_Timer and C_Timer.After) then return end
+    repeatQueued=true
+    C_Timer.After(delay or 3,function()
+        repeatQueued=false
+        local now=Now()
+        if now-repeatedAt<5 then return end
+        local channel=GroupChannel()
+        local send=C_ChatInfo and C_ChatInfo.SendAddonMessage or SendAddonMessage
+        if not channel or not send or not SyncReady() then return end
+        repeatedAt=now
+        for key,reset in pairs(resets) do
+            if now-reset.at>RESET_MEMORY then resets[key]=nil
+            else pcall(send,SYNC_PREFIX,"R2:"..(reset.area or "").."\t"..tostring(reset.name or "").."\t"..(now-reset.at),channel) end
+        end
+    end)
+end
+function A.StatsAskResets()
+    local function Ask()
+        local channel=GroupChannel()
+        local send=C_ChatInfo and C_ChatInfo.SendAddonMessage or SendAddonMessage
+        if channel and send and SyncReady() then pcall(send,SYNC_PREFIX,"Q1",channel) end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(3,Ask) C_Timer.After(12,Ask) end
+end
+-- A reset from a while ago. The run began after it: nothing to do. You were away when it
+-- happened: the run is split at the moment you came back. Still outside: as if heard now.
+local function ApplyPastReset(instance,areaId,ago)
+    local run=A.StatsCurrent()
+    if not run or run.char~=A.charKey or run.reset then return end
+    local at=Now()-ago
+    local name=Norm(instance)
+    local own=Norm(A.statsDB.names[run.area]) or Norm((A.StatsAreaName(run.area,run)))
+    if not ((areaId and run.area==areaId) or (name and own==name)) then return end
+    if (run.start or 0)>=at-3 then return end
+    if run.left then ApplyReset(instance,areaId) return end
+    for i,visit in ipairs(run.visits or {}) do
+        if (visit.left or visit.at)<=at+5 and visit.at>=at-5 then
+            local old=SplitRun(run,i)
+            if old then old.resetAt=old.resetAt or at end
+            if A.RefreshTracker then A.RefreshTracker() end
+            return
+        end
+    end
+end
 -- Someone else in your group (not you, not a stranger).
 local function FromGroup(sender)
     sender=Plain(sender)
@@ -1523,6 +1772,12 @@ local function OnAddonMessage(prefix,text,channel,sender)
     if Plain(prefix)~=SYNC_PREFIX then return end
     text=Plain(text)
     if type(text)~="string" or not FromGroup(sender) then return end
+    if text=="Q1" then RepeatResets(1) return end
+    local pastArea,pastName,ago=text:match("^R2:([^\t]*)\t([^\t]*)\t(%d+)$")
+    if pastArea then
+        ApplyPastReset(pastName~="" and pastName or nil,pastArea~="" and pastArea or nil,tonumber(ago))
+        return
+    end
     local areaId,instance=text:match("^R1:([^\t]*)\t(.*)$")
     if not areaId then return end
     ApplyReset(instance~="" and instance or nil,areaId~="" and areaId or nil)
@@ -1546,7 +1801,9 @@ local function OnSystem(message)
     if not A.statsDB then return end
     local instance=ResetInstance(message)
     if not instance then return end
-    SendReset(instance,ApplyReset(instance))
+    local areaId=ApplyReset(instance)
+    areaId=RememberReset(instance,areaId) or areaId
+    SendReset(instance,areaId)
 end
 
 local pickup,deleting
@@ -1777,6 +2034,7 @@ end
 local events=CreateFrame("Frame")
 A.__statsEvents=events
 local ALWAYS={"CHAT_MSG_LOOT","GUILD_ROSTER_UPDATE","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","PLAYER_XP_UPDATE","PLAYER_LEVEL_UP","PLAYER_MONEY","QUEST_TURNED_IN","CHAT_MSG_SYSTEM","GROUP_ROSTER_UPDATE","PLAYER_REGEN_ENABLED","DELETE_ITEM_CONFIRM",
+    "PLAYER_LOGOUT","PLAYER_LEAVING_WORLD","UNIT_CONNECTION","PARTY_MEMBER_ENABLE",
     "CHAT_MSG_ADDON","CHAT_MSG_PARTY","CHAT_MSG_PARTY_LEADER","CHAT_MSG_RAID","CHAT_MSG_RAID_LEADER"}
 local RUN={"ENCOUNTER_START","ENCOUNTER_END","BOSS_KILL","LOOT_OPENED","START_LOOT_ROLL","CHAT_MSG_COMBAT_XP_GAIN",
     "CHAT_MSG_COMBAT_FACTION_CHANGE","PLAYER_DEAD","LOOT_HISTORY_UPDATE_DROP","BAG_UPDATE_DELAYED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED",
@@ -1807,6 +2065,10 @@ events:SetScript("OnEvent",function(_,event,a1,a2,a3,a4,a5)
         return
     end
     if event=="GUILD_ROSTER_UPDATE" then LearnNameFromGuild() return end
+    if event=="PLAYER_LOGOUT" then OnLogout() return end
+    if event=="PLAYER_LEAVING_WORLD" then A.StatsReadDoor(true) return end
+    if event=="UNIT_CONNECTION" or event=="PARTY_MEMBER_ENABLE" then RepeatResets(4) return end
+    if event=="PLAYER_ENTERING_WORLD" and Plain(a1)==true then S.login=true end
     if event=="PLAYER_ENTERING_WORLD" or event=="ZONE_CHANGED_NEW_AREA" then UpdateRoster() A.StatsUpdateLocation()
     elseif event=="PLAYER_XP_UPDATE" then if a1==nil or a1=="player" then OnXP() end
     elseif event=="PLAYER_LEVEL_UP" then
@@ -1841,6 +2103,7 @@ events:SetScript("OnEvent",function(_,event,a1,a2,a3,a4,a5)
         if run then run.deaths=(run.deaths or 0)+1 A.StatsChanged() end
     elseif event=="GROUP_ROSTER_UPDATE" then
         UpdateRoster()
+        RepeatResets(4)
         local run=InsideRun()
         if run then run.group=math.max(run.group or 1,GroupSize()) MergeParty(run) end
     elseif event=="BAG_UPDATE_DELAYED" then QueueBags()
