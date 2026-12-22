@@ -74,9 +74,9 @@ local function Since()
         return math.floor(now/3600)*3600-7*86400
     end
 end
--- A dungeon's own page and the loot always count all time.
+-- Loot always counts all time.
 local function Filter(area)
-    return {area=area,char=A.db.statsChar,since=not area and Since() or nil}
+    return {area=area,char=A.db.statsChar,since=Since()}
 end
 
 local function Confirm(text,onAccept)
@@ -452,6 +452,10 @@ local function Line(content,y,width,index,cells,onClick)
         b.track:SetColorTexture(0,0,0,0.45)
         b.bar=b:CreateTexture(nil,"ARTWORK")
         b.bar:SetColorTexture(0.85,0.64,0.25,0.95)
+        b.mark=b:CreateTexture(nil,"ARTWORK")
+        b.mark:SetPoint("TOPLEFT",b,"TOPLEFT",0,0)
+        b.mark:SetPoint("BOTTOMLEFT",b,"BOTTOMLEFT",0,0)
+        b.mark:SetWidth(5)
         b.cells={}
         for c=1,7 do
             b.cells[c]=A.Text(b,c==1 and "GameFontNormal" or "GameFontHighlightSmall",0,-6,60,"")
@@ -462,7 +466,7 @@ local function Line(content,y,width,index,cells,onClick)
     row:SetPoint("TOPLEFT",content,"TOPLEFT",4,y)
     row:SetSize(width-8,LINE)
     A.PaintTint(row.bg,"row",A.StripeAlpha(index,false)*2)
-    row.art:Hide() row.track:Hide() row.bar:Hide()
+    row.art:Hide() row.track:Hide() row.bar:Hide() row.mark:Hide()
     for c=1,7 do
         local cell,text=cells[c],row.cells[c]
         text:ClearAllPoints()
@@ -587,6 +591,58 @@ local function DungeonsTab(page,content,y,width,s,query)
     return y-6
 end
 
+-- Compare ---------------------------------------------------------------------------------
+-- Put runs into groups (before and after a buff, two setups, two characters) and read each
+-- group as one statistic, side by side. Groups are saved per dungeon.
+local GROUP_COLORS={{0.36,0.60,0.85},{1,0.82,0.35},{0.35,0.78,0.48},{0.74,0.52,0.92}}
+local function FindRun(id)
+    if not id then return end
+    local current=A.StatsCurrent()
+    if current and current.id==id then return current end
+    for _,run in ipairs(A.statsDB.runs) do if run.id==id then return run end end
+end
+local function Finished(run) return run~=A.StatsCurrent() and #(run.bosses or {})>0 and A.RunSeconds(run)>=60 end
+local function ComparePool(area)
+    local list={}
+    for _,run in ipairs(A.StatsRuns({area=area,char=A.db.statsChar})) do if Finished(run) then list[#list+1]=run end end
+    return list -- newest first
+end
+local function Groups(area)
+    A.db.statsGroups=A.db.statsGroups or {}
+    local groups=A.db.statsGroups[area]
+    if not groups then
+        groups={{runs={}},{runs={}}}
+        A.db.statsGroups[area]=groups
+    end
+    return groups
+end
+local function GroupName(groups,i) return groups[i].name or L["Group %d"]:format(i) end
+local function GroupOf(groups,id) for i,group in ipairs(groups) do if group.runs[id] then return i end end end
+local function Comparing(page,area) return area and page.comparing==area and Groups(area) or nil end
+-- A click puts the run into the chosen group (again: takes it out); with Shift every run
+-- between the last click and this one.
+local function PickRun(page,area,id)
+    local groups=Groups(area)
+    local active=math.min(page.activeGroup or 1,#groups)
+    local ids={id}
+    local remove=groups[active].runs[id]==true
+    if page.lastPick and IsShiftKeyDown and IsShiftKeyDown() then
+        local from,to
+        local pool=ComparePool(area)
+        for i,run in ipairs(pool) do if run.id==page.lastPick then from=i end if run.id==id then to=i end end
+        if from and to then
+            remove=false
+            for i=math.min(from,to),math.max(from,to) do ids[#ids+1]=pool[i].id end
+        end
+    end
+    for _,one in ipairs(ids) do
+        for _,group in ipairs(groups) do group.runs[one]=nil end
+        if not remove then groups[active].runs[one]=true end
+    end
+    page.lastPick=id
+    A.RefreshStats()
+end
+
 -- Runs, newest first. `one`: on a dungeon's page, so without its name.
 local function RunLines(page,content,y,width,runs,query,one)
     local list={}
@@ -624,7 +680,18 @@ local function RunLines(page,content,y,width,runs,query,one)
         texts[#texts+1]=ShortMoney(RunGold(s))
         local cells={}
         for c,col in ipairs(columns) do cells[c]={col.x,col.w,texts[c],col.align} end
-        Line(content,y,width,i,cells,function() Go(page,run.area,run.id) end)
+        local groups=one and Comparing(page,run.area)
+        local row=Line(content,y,width,i,cells,function(_,mouse)
+            if groups and mouse~="RightButton" then
+                if Finished(run) then PickRun(page,run.area,run.id) end
+            else Go(page,run.area,run.id) end
+        end)
+        row:RegisterForClicks("LeftButtonUp","RightButtonUp")
+        local color=groups and GROUP_COLORS[GroupOf(groups,run.id) or 0]
+        if color then
+            row.mark:SetColorTexture(color[1],color[2],color[3],1)
+            row.mark:Show()
+        end
         y=y-LINE-2
     end
     if #list>cap then y=MoreButton(content,y,#list-cap,function() page.listLimit=cap+(one and 10 or 100) A.RefreshStats() end) end
@@ -824,14 +891,188 @@ local function TileGrid(content,y,width,tiles)
     return y-math.ceil(#tiles/4)*(TILE_HEIGHT+gap)-6,frames
 end
 
+local function Spread(values)
+    local n,sum=#values,0
+    if n==0 then return 0,0 end
+    for _,v in ipairs(values) do sum=sum+v end
+    local mean,var=sum/n,0
+    for _,v in ipairs(values) do var=var+(v-mean)^2 end
+    return mean,n>1 and var/(n-1)/n or 0
+end
+-- One column per group with runs; every other group is measured against the first one.
+local function CompareTable(content,y,width,area,groups)
+    local columnsOf={}
+    local byId={}
+    for _,run in ipairs(A.StatsRuns({area=area})) do byId[run.id]=run end
+    for i,group in ipairs(groups) do
+        local runs={}
+        for id in pairs(group.runs) do if byId[id] and Finished(byId[id]) then runs[#runs+1]=byId[id] end end
+        if #runs>0 then columnsOf[#columnsOf+1]={index=i,runs=runs} end
+    end
+    if #columnsOf==0 then return y end
+    local w=width-8
+    local first,each=w*0.24,w*0.75/#columnsOf
+    local heads={{label="",x=10,w=first-14}}
+    for i,column in ipairs(columnsOf) do
+        local c=GROUP_COLORS[column.index]
+        heads[i+1]={x=first+(i-1)*each,w=each-6,align="RIGHT",label=("|cff%02x%02x%02x%s|r  |cff9b9b9b%s|r"):format(c[1]*255,c[2]*255,c[3]*255,GroupName(groups,column.index),RunCount(#column.runs))}
+    end
+    y=Heads(content,y,heads)
+    local index=0
+    -- `less`: a smaller number is the better one.
+    local function Row(label,Value,Text,less,Diff)
+        local cells={{10,first-14,label}}
+        local base,baseVar
+        for i,column in ipairs(columnsOf) do
+            local values={}
+            for _,run in ipairs(column.runs) do values[#values+1]=Value(run) or 0 end
+            local mean,var=Spread(values)
+            local text=Text(mean)
+            if i==1 then base,baseVar=mean,var
+            elseif text~=Text(base) then
+                local diff=mean-base
+                -- Gray when the runs themselves go up and down more than that.
+                local close=math.abs(diff)<2*math.sqrt(var+baseVar)
+                local percent=base>0 and math.floor(math.abs(diff)/base*100+0.5).."%" or ""
+                local change
+                if less=="time" then change=(diff<0 and L["%s faster"] or L["%s slower"]):format(#columnsOf==2 and (A.StatsDuration(math.abs(diff)).." ("..percent..")") or percent)
+                else change=(diff<0 and "-" or "+")..(percent~="" and percent or Text(math.abs(diff))) end
+                text=(close and "|cff9b9b9b" or (diff<0)==(less~=nil) and "|cff58c77b" or "|cffff7777")..change.."|r   "..text
+            end
+            cells[i+1]={first+(i-1)*each,each-6,text,"RIGHT"}
+        end
+        index=index+1
+        Line(content,y,width,index,cells)
+        y=y-LINE-2
+    end
+    -- To the last boss or the chest: without the looting and standing around afterwards.
+    local kind
+    local xp=false
+    for _,column in ipairs(columnsOf) do
+        for _,run in ipairs(column.runs) do
+            local _,k=A.StatsClearTime(run)
+            if kind==nil then kind=k or false elseif kind~=(k or false) then kind=false end
+            if (run.xp or 0)>0 then xp=true end
+        end
+    end
+    local sums={}
+    local function Gold(run) sums[run]=sums[run] or RunGold(A.StatsRunSummary(run)) return sums[run] end
+    local function Hours(run) return A.RunSeconds(run)/3600 end
+    local function One(v) return (("%.1f"):format(v):gsub("%.0$","")) end
+    if kind then Row(kind=="tribute" and L["Time to the chest"] or L["Time to the last boss"],function(run) return (A.StatsClearTime(run)) end,A.StatsDuration,"time") end
+    Row(L["Whole run"],A.RunSeconds,A.StatsDuration,"time")
+    Row(L["Gold per run"],Gold,ShortMoney)
+    Row(L["Gold per hour"],function(run) return Gold(run)/Hours(run) end,HourMoney)
+    if xp then Row(L["XP per hour"],function(run) return ((run.xp or 0)-(run.restedXP or 0))/Hours(run) end,A.StatsNumber) end
+    Row(L["Deaths per run"],function(run) return run.deaths or 0 end,One,"count")
+    return y-4
+end
+local function RenameGroup(area,i)
+    if not (StaticPopup_Show and StaticPopupDialogs) then return end
+    local function Box(popup) return popup.editBox or popup.EditBox end
+    local function Save(popup,data)
+        local box=Box(popup)
+        local text=box and box:GetText():gsub("|",""):gsub("^%s+",""):gsub("%s+$","") or ""
+        local groups=data and Groups(data[1])
+        if groups and groups[data[2]] then groups[data[2]].name=text~="" and text or nil A.RefreshStats() end
+    end
+    StaticPopupDialogs.FDS_STATS_GROUP=StaticPopupDialogs.FDS_STATS_GROUP or {
+        text=L["Name of the group:"],button1=ACCEPT or "OK",button2=CANCEL or "Cancel",hasEditBox=true,maxLetters=18,timeout=0,whileDead=true,hideOnEscape=true,preferredIndex=3,
+        OnShow=function(self,data)
+            data=data or self.data
+            local box=Box(self)
+            if box and data then box:SetText(Groups(data[1])[data[2]].name or "") box:SetFocus() end
+        end,
+        OnAccept=function(self,data) Save(self,data or self.data) end,
+        EditBoxOnEnterPressed=function(self) local popup=self:GetParent() Save(popup,popup.data) popup:Hide() end,
+        EditBoxOnEscapePressed=function(self) self:GetParent():Hide() end,
+    }
+    StaticPopup_Show("FDS_STATS_GROUP",nil,nil,{area,i})
+end
+local function CompareBlock(page,content,y,width,area)
+    local groups=Comparing(page,area)
+    if not groups then
+        local open=A.PoolButton(content,L["Compare runs"],150,22)
+        open:SetPoint("TOPLEFT",content,"TOPLEFT",12,y)
+        open:SetScript("OnClick",function() page.comparing=area page.chartBack=0 page.activeGroup=1 page.lastPick=nil A.RefreshStats() end)
+        return y-36
+    end
+    y=Heading(content,y,width,L["Compare runs"])
+    local close=A.PoolButton(content,L["Close"],80,20)
+    close:SetPoint("TOPRIGHT",content,"TOPRIGHT",-12,y+26)
+    close:SetScript("OnClick",function() page.comparing=nil A.RefreshStats() end)
+    local active=math.min(page.activeGroup or 1,#groups)
+    local x=12
+    local each=math.min(130,math.floor((width-24-112-(#groups)*4)/#groups))
+    for i,group in ipairs(groups) do
+        local count=0
+        for id in pairs(group.runs) do
+            -- Runs deleted since then leave the group.
+            if FindRun(id) then count=count+1 else group.runs[id]=nil end
+        end
+        local button=A.Acquire(content,"groupButton",function(parent)
+            local b=A.CreateWingButton(parent)
+            b.swatch=b:CreateTexture(nil,"ARTWORK")
+            b.swatch:SetSize(8,8)
+            b.swatch:SetPoint("LEFT",b,"LEFT",8,0)
+            b.text:ClearAllPoints()
+            b.text:SetPoint("LEFT",b,"LEFT",21,0)
+            b.text:SetPoint("RIGHT",b,"RIGHT",-6,0)
+            b.text:SetJustifyH("LEFT")
+            b.text:SetWordWrap(false)
+            b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+            return b
+        end)
+        button:SetSize(each,22)
+        button:SetPoint("TOPLEFT",content,"TOPLEFT",x,y)
+        button.swatch:SetColorTexture(GROUP_COLORS[i][1],GROUP_COLORS[i][2],GROUP_COLORS[i][3],1)
+        button.text:SetText(GroupName(groups,i).." ("..count..")")
+        A.PaintWingButton(button,i==active)
+        button:SetScript("OnClick",function(_,mouse)
+            if mouse=="RightButton" then RenameGroup(area,i) else page.activeGroup=i page.lastPick=nil A.RefreshStats() end
+        end)
+        button:SetScript("OnEnter",function(self) Tip(self,GroupName(groups,i),{L["Click, then click runs to put them into this group."],L["Right-click: rename."]}) end)
+        button:SetScript("OnLeave",HideTip)
+        x=x+each+4
+    end
+    if #groups<#GROUP_COLORS then
+        local add=A.PoolButton(content,L["New group"],104,22)
+        add:SetPoint("TOPRIGHT",content,"TOPRIGHT",-12,y)
+        add:SetScript("OnClick",function() groups[#groups+1]={runs={}} page.activeGroup=#groups page.lastPick=nil A.RefreshStats() end)
+    end
+    y=y-28
+    local help=A.PoolText(content,"GameFontHighlightSmall",12,y-2,width-160,L["Click Group 1, then click the runs you want in it. Then click Group 2 and click those runs."])
+    local extra=#groups>2
+    local clear=A.PoolButton(content,extra and L["Remove group"] or L["Empty group"],120,20)
+    clear:SetPoint("TOPRIGHT",content,"TOPRIGHT",-12,y)
+    clear:SetScript("OnClick",function()
+        if extra then table.remove(groups,active) page.activeGroup=math.min(active,#groups) else groups[active].runs={} end
+        page.lastPick=nil
+        A.RefreshStats()
+    end)
+    y=y-math.max(28,help:GetStringHeight()+12)
+    y=CompareTable(content,y,width,area,groups)
+    local hint=A.PoolText(content,"GameFontDisableSmall",12,y,width-24,L["Shift-click takes all runs in between. Right-click opens a run. Gray: too small to mean anything."])
+    return y-hint:GetStringHeight()-16
+end
+
 -- How long your last runs took, as bars; a click opens the run.
-local function SpeedChart(page,content,y,width,runs)
+local function SpeedChart(page,content,y,width,runs,groups)
     local list={}
+    -- While comparing: every run of the dungeon, 40 at a time, whatever time is picked.
+    local back,pool=0
+    if groups then
+        pool=ComparePool(page.selected)
+        back=math.max(0,math.min(page.chartBack or 0,math.max(0,#pool-40)))
+        page.chartBack=back
+        runs={}
+        for k=back+1,math.min(#pool,back+40) do runs[#runs+1]=pool[k] end
+    end
     for _,run in ipairs(runs) do
-        if run~=A.StatsCurrent() and #(run.bosses or {})>0 and A.RunSeconds(run)>=60 then table.insert(list,1,run) end
+        if Finished(run) then table.insert(list,1,run) end
         if #list>=40 then break end
     end
-    if #list<6 then return y end
+    if #list<(groups and 1 or 3) then return y end
     local most,least=0
     for _,run in ipairs(list) do local t=A.RunSeconds(run) most=math.max(most,t) if not least or t<least then least=t end end
     -- One very long run must not flatten all the others.
@@ -854,10 +1095,25 @@ local function SpeedChart(page,content,y,width,runs)
         bar:SetPoint("TOPLEFT",content,"TOPLEFT",12+(i-1)*step,y)
         bar:SetSize(math.max(2,step-3),height)
         bar.fill:SetHeight(math.max(2,math.min(1,t/most)*height))
-        if t==least then bar.fill:SetColorTexture(0.35,0.78,0.48,0.95)
+        local color=groups and GROUP_COLORS[GroupOf(groups,run.id) or 0]
+        if color then bar.fill:SetColorTexture(color[1],color[2],color[3],1)
+        elseif groups then bar.fill:SetColorTexture(0.38,0.33,0.27,0.85)
+        elseif t==least then bar.fill:SetColorTexture(0.35,0.78,0.48,0.95)
         else bar.fill:SetColorTexture(0.85,0.64,0.25,0.95) end
-        bar:SetScript("OnClick",function() Go(page,run.area,run.id) end)
-        bar:SetScript("OnEnter",function(self) Tip(self,A.StatsDuration(t),{DateText(run.start),L["Click to open this run."]}) end)
+        bar:RegisterForClicks("LeftButtonUp","RightButtonUp")
+        bar:SetScript("OnClick",function(_,mouse)
+            if groups and mouse~="RightButton" then PickRun(page,run.area,run.id) else Go(page,run.area,run.id) end
+        end)
+        bar:SetScript("OnEnter",function(self)
+            local gold=RunGold(A.StatsRunSummary(run))/(t/3600)
+            GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+            GameTooltip:ClearLines()
+            GameTooltip:AddDoubleLine(DateText(run.start),L["%s per hour"]:format(HourMoney(gold)),1,0.82,0,1,0.82,0)
+            GameTooltip:AddDoubleLine(L["Whole run"],A.StatsDuration(t),0.85,0.8,0.7,1,1,1)
+            GameTooltip:AddLine(CharLabel(run.char),1,1,1)
+            GameTooltip:AddLine(groups and L["Click: into the lit group. Right-click: open the run."] or L["Click to open this run."],0.6,0.6,0.6)
+            GameTooltip:Show()
+        end)
         bar:SetScript("OnLeave",HideTip)
     end
     y=y-height
@@ -865,6 +1121,17 @@ local function SpeedChart(page,content,y,width,runs)
     rule:SetColorTexture(0.62,0.48,0.2,0.8)
     rule:SetPoint("TOPLEFT",content,"TOPLEFT",12,y)
     rule:SetSize(math.max(1,step*#list-3),1)
+    if groups then
+        local function Page(text,point,x,target)
+            local button=A.PoolButton(content,text,90,20)
+            button:SetPoint(point,content,point,x,y-6)
+            button:SetEnabled(target~=nil)
+            button:SetScript("OnClick",function() page.chartBack=target A.RefreshStats() end)
+        end
+        Page("‹ "..L["Older"],"TOPLEFT",12,back+40<#pool and back+40 or nil)
+        Page(L["Newer"].." ›","TOPRIGHT",-12,back>0 and math.max(0,back-40) or nil)
+        return y-36
+    end
     local note=A.PoolText(content,"GameFontDisableSmall",12,y-4,width-24,L["Oldest on the left. Green: the shortest, %s."]:format(A.StatsDuration(least)))
     return y-note:GetStringHeight()-16
 end
@@ -921,14 +1188,17 @@ local function AreaView(page,content,y,width,runs,s)
         ItemsTile(s),
         {L["Deaths"],A.StatsNumber(s.deaths),{{L["Wipes"],s.wipes},{L["Boss kills"],s.bossKills}}},
     }
-    y=TileGrid(content,y,width,list)
-    y=SpeedChart(page,content,y,width,runs)
+    -- Comparing needs the room: the bars, the groups and their table in one view.
+    local groups=Comparing(page,selected)
+    if not groups then y=TileGrid(content,y,width,list) end
+    y=SpeedChart(page,content,y,width,runs,groups)
+    if groups or #ComparePool(selected)>=2 then y=CompareBlock(page,content,y,width,selected) end
     y=Heading(content,y,width,L["Runs"],RunCount(#runs))
     y=RunLines(page,content,y,width,runs,nil,true)
     y=BossBlocks(content,y,width,s,selected)
     -- Quiet on purpose; deleting everything is in Options.
-    local filter={area=selected,char=A.db.statsChar}
-    local what=L["Delete stats for %s"]:format((filter.char and (CharName(filter.char).." · ") or "")..A.StatsAreaShort(selected))
+    local filter=Filter(selected) -- exactly the runs shown, never more
+    local what=L["Delete these runs (%d)"]:format(#runs)
     local reset=A.PoolButton(content,what,220,20)
     reset:SetPoint("TOPRIGHT",content,"TOPRIGHT",-12,y-4)
     reset:SetScript("OnClick",function()
@@ -1096,12 +1366,6 @@ local function CharacterEntries()
     return list
 end
 
-local function FindRun(id)
-    if not id then return end
-    local current=A.StatsCurrent()
-    if current and current.id==id then return current end
-    for _,run in ipairs(A.statsDB.runs) do if run.id==id then return run end end
-end
 
 -- Every dungeon with runs in the current character and period filter, by name.
 function A.StatsDungeonList()
@@ -1186,6 +1450,12 @@ function A.RefreshStats()
     -- Nothing in the last 7 days but older runs: show those instead of an empty page.
     if page.period=="week" and page.autoPeriod and #allRuns>0 and #A.StatsRuns(Filter(nil))==0 then page.period="all" end
     page.autoPeriod=nil
+    -- The same when you open a dungeon you did not run in the chosen time.
+    if start then page.arrived,page.comparing=nil,nil
+    elseif selected and page.arrived~=selected then
+        page.arrived=selected
+        if #A.StatsRuns(Filter(selected))==0 then page.period="all" end
+    end
     local tab=A.db.statsTab
     if tab~="loot" and tab~="runs" then tab="dungeons" A.db.statsTab=nil end
     local runs=A.StatsRuns(Filter(selected))
@@ -1203,22 +1473,31 @@ function A.RefreshStats()
         page.scroll:SetVerticalScroll(0)
         page.contentKey=key
     end
-    -- The bar with tabs, period and character belongs to the start page only.
-    page.bar:SetShown(start)
-    page.scroll:SetPoint("TOPLEFT",page,"TOPLEFT",8,start and -140 or -76)
+    -- The start page has both rows, a dungeon's page only the one with period and character
+    -- (moved up into the place of the tabs), a run neither.
+    page.bar:SetShown(not run)
+    page.bar:SetPoint("TOPLEFT",page.header,"BOTTOMLEFT",6,start and -6 or 26)
+    page.bar:SetPoint("TOPRIGHT",page.header,"BOTTOMRIGHT",-6,start and -6 or 26)
+    for _,button in pairs(page.tabs) do button:SetShown(start) end
+    page.search:SetShown(start)
+    page.sum:SetShown(start)
+    page.scroll:SetPoint("TOPLEFT",page,"TOPLEFT",8,start and -140 or run and -76 or -108)
     page.header.last:Hide()
     page.header.slots:Hide()
+    local fixed=start and tab=="loot"
+    if not run then
+        page.charDropdown:Update()
+        for periodKey,button in pairs(page.periods) do
+            A.PaintWingButton(button,not fixed and periodKey==page.period)
+            button:SetEnabled(not fixed)
+            button:SetAlpha(fixed and 0.4 or 1)
+        end
+    end
     local artArea
     local y=start and -4 or -8
     if start then
         artArea=StartHeader(page)
-        page.charDropdown:Update()
         for tabKey,button in pairs(page.tabs) do A.PaintWingButton(button,tabKey==tab) end
-        for periodKey,button in pairs(page.periods) do
-            A.PaintWingButton(button,tab~="loot" and periodKey==page.period)
-            button:SetEnabled(tab~="loot")
-            button:SetAlpha(tab=="loot" and 0.4 or 1)
-        end
         local s=A.StatsSummaryFor(tab=="loot" and {char=A.db.statsChar} or Filter(nil))
         page.sum:SetText(tab=="loot" and L["All time"] or (RunCount(s.runs).."  ·  "..Dur(s.time).."  ·  "..HourMoney(RunGold(s)).."  ·  "..L["%d deaths"]:format(s.deaths)))
         if #allRuns==0 then y=Empty(content,y,width,L["No runs recorded here yet. Enter a dungeon and the run is tracked by itself."])
@@ -1226,15 +1505,15 @@ function A.RefreshStats()
         elseif tab=="runs" then y=RunLines(page,content,y,width,runs,query)
         else y=DungeonsTab(page,content,y,width,s,query) end
     elseif run then
-        y=RunView(page,content,y,width,run,selected and runs or A.StatsRuns(Filter(run.area)))
+        y=RunView(page,content,y,width,run,A.StatsRuns({area=run.area,char=A.db.statsChar}))
         artArea=select(3,A.StatsAreaName(run.area,run))
     else
         local name,color,area=A.StatsAreaName(selected,runs[1])
         page.title:SetText(name)
         page.title:SetTextColor(Hex(color))
         artArea=area
-        page.zone:SetText(L["All time"].."  ·  "..(A.db.statsChar and CharLabel(A.db.statsChar) or L["All characters"]).."  ·  "..RunCount(#runs))
-        if #runs==0 then y=Empty(content,y,width,L["No runs recorded here yet. Enter a dungeon and the run is tracked by itself."])
+        page.zone:SetText(L[page.period=="today" and "Today" or page.period=="week" and "Last 7 days" or "All time"].."  ·  "..(A.db.statsChar and CharLabel(A.db.statsChar) or L["All characters"]).."  ·  "..RunCount(#runs))
+        if #runs==0 then y=Empty(content,y,width,L["No runs here in this time."])
         else y=AreaView(page,content,y,width,runs,A.StatsSummaryFor(Filter(selected))) end
     end
     local w=math.max(300,page.header:GetWidth())
@@ -1432,6 +1711,29 @@ for key,text in pairs({
     ["Average run"]="Durchschnittlicher Run",
     ["Dungeon"]="Dungeon",
     ["Wing"]="Flügel",["Tribute run"]="Tribut-Run",["Fastest run"]="Schnellster Run",["Per hour with rested"]="Pro Stunde mit Erholt-Bonus",
+    ["No runs here in this time."]="Keine Runs in dieser Zeit.",["Delete these runs (%d)"]="Diese Runs löschen (%d)",
+    ["Compare runs"]="Runs vergleichen",
+    ["Group %d"]="Gruppe %d",
+    ["New group"]="Neue Gruppe",
+    ["Remove group"]="Gruppe entfernen",
+    ["Empty group"]="Gruppe leeren",
+    ["Name of the group:"]="Name der Gruppe:",
+    ["Click, then click runs to put them into this group."]="Klicken, dann Runs anklicken, um sie in diese Gruppe zu legen.",
+    ["Right-click: rename."]="Rechtsklick: umbenennen.",
+    ["%s faster"]="%s schneller",
+    ["%s slower"]="%s langsamer",
+    ["Time to the chest"]="Zeit bis zur Truhe",
+    ["Time to the last boss"]="Zeit bis zum letzten Boss",
+    ["Whole run"]="Ganzer Run",
+    ["Gold per run"]="Gold pro Run",
+    ["Deaths per run"]="Tode pro Run",
+    ["Close"]="Schließen",
+    ["Older"]="Ältere",
+    ["Newer"]="Neuere",
+    ["Click: into the lit group. Right-click: open the run."]="Klick: in die leuchtende Gruppe. Rechtsklick: Run öffnen.",
+    ["Click Group 1, then click the runs you want in it. Then click Group 2 and click those runs."]="Klicke auf Gruppe 1 und dann auf die Runs, die hinein sollen. Dann auf Gruppe 2 und auf deren Runs.",
+    ["Shift-click takes all runs in between. Right-click opens a run. Gray: too small to mean anything."]="Umschalt-Klick nimmt alle Runs dazwischen. Rechtsklick öffnet einen Run. Grau: zu klein, um etwas zu bedeuten.",
+    ["%s per hour"]="%s pro Stunde",
     ["Latest runs"]="Letzte Runs",
     ["Last 7 days"]="Letzte 7 Tage",
     ["When"]="Wann",
